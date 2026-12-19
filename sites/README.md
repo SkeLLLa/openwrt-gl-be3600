@@ -18,6 +18,7 @@ live outside the tree.
 | [`example-basic`](example-basic) | `be3600` | annotated template with every setting |
 | [`example-router`](example-router) | `be3600-router` | home or VPN/policy router: LAN on its own subnet, key-only SSH, the Vantage LuCI theme |
 | [`example-travel`](example-travel) | `be3600-extra` | travel router: stock-like 192.168.8.1 LAN, USB tethering and modems, side-screen spinner |
+| [`example-full`](example-full) | `be3600-full` | router + travel in one: WireGuard, pbr, NetBird, travelmate, USB tethering and modems, storage, OpenVPN, Vantage theme |
 
 ## Files
 

@@ -8,7 +8,7 @@ side touch screen. Target `qualcommbe/ipq53xx`, kernel 6.18.
 A complete, buildable OpenWrt tree with:
 
 - **image profiles** for a plain OpenWrt image, an extended one (USB modems,
-  tethering, storage, VPN) and a VPN/policy router;
+  tethering, storage, VPN), a VPN/policy router, and router + travel in one;
 - **`scripts/gl-be3600/build.sh`**, a one-command containerised build, and
   **`flash.sh`**, a checked install over SSH;
 - **site customisation**: bake your hostname, LAN, SSH keys, Wi-Fi defaults,
@@ -123,6 +123,7 @@ The images land in `out/be3600-<date>/`:
    | `example-basic` | `be3600` | annotated template with every setting |
    | `example-router` | `be3600-router` | home or VPN/policy router on its own subnet, key-only SSH, Vantage theme |
    | `example-travel` | `be3600-extra` | travel router: 192.168.8.1 LAN, USB tethering and modems, travelmate |
+   | `example-full` | `be3600-full` | router + travel in one, Vantage theme |
 
 2. Copy it and edit the copy:
 
@@ -160,6 +161,7 @@ site's packages and **fails if `make defconfig` dropped a requested package**
 | `be3600` | What an OpenWrt release image contains: target defaults, the device's hardware packages (Wi-Fi driver, firmware and board data, fan) and LuCI |
 | `be3600-extra` | `be3600` plus USB modems (QMI, MBIM, NCM, PPP, ECM/RNDIS), tethering and USB Ethernet, USB storage and Samba, WireGuard and OpenVPN, tools, HTTPS LuCI and the side-screen spinner |
 | `be3600-router` | `be3600` plus WireGuard, policy-based routing (`pbr`, `dnsmasq-full` nftsets), NetBird, travelmate, full `wpad`, watchcat, HTTPS LuCI and the rpcd/ubus modules Home Assistant's OpenWrt integrations use |
+| `be3600-full` | `be3600-router` and `be3600-extra` in one (VPN/policy router + travel: USB modems, tethering, storage, OpenVPN, tools), without the spinner so the screen stays off |
 | `be3600-debug` | `be3600` with ath12k debug messages, `ip-full` and `iperf3`. Not for daily use |
 
 ### Site customisation
