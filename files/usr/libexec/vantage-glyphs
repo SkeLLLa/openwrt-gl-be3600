@@ -1,0 +1,14 @@
+#!/bin/sh
+# Menu icons for the Vantage LuCI theme (luci-theme-vantage 1.4.x).
+#
+# Vantage picks a menu icon by page name and falls back to an empty page
+# glyph for pages it does not know: newer LuCI page names (routesj) and
+# add-on apps. Map them to glyphs the theme ships. Idempotent: does nothing
+# without the theme or when the map is already patched. Run at first boot
+# and from cron, so a theme update through its updater is fixed again.
+f=/www/luci-static/resources/menu-vantage.js
+[ -f "$f" ] || exit 0
+grep -q "this.pageGlyph={network:" "$f" || exit 0
+sed -i "s/this.pageGlyph={network:/this.pageGlyph={dashboard:'dashboard',routesj:'routes',wireguard:'vpn',pbr:'routes',travelmate:'wireless',watchcat:'refresh',commands:'shell',mounts:'storage','package-manager':'services',plugins:'services',vantage_updater:'refresh',network:/; s/logs:'page'/logs:'monitor'/" "$f"
+logger -t vantage-glyphs "patched the Vantage menu icon map"
+exit 0

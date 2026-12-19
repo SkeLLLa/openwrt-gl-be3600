@@ -70,6 +70,11 @@ issue tracker.
 - **No official package repository**; see [Adding packages](#adding-packages).
 - **Both radios must use the same country**; mismatched countries evict a
   station after about 60 s.
+- **Vantage LuCI theme 1.4 shows a blank page icon** for menu pages it does
+  not know (newer LuCI pages and add-on apps). The images ship
+  `/usr/libexec/vantage-glyphs`, which maps them to the theme's own icons on
+  first boot and, from cron, again after a theme update. Without Vantage it
+  does nothing.
 
 ## Hardware
 

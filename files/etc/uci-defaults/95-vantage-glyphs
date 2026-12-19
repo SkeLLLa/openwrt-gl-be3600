@@ -1,0 +1,10 @@
+#!/bin/sh
+# Patch the Vantage menu icon map now, and keep it patched after theme
+# updates (see /usr/libexec/vantage-glyphs).
+[ -x /usr/libexec/vantage-glyphs ] || exit 0
+/usr/libexec/vantage-glyphs
+c=/etc/crontabs/root
+grep -qs "/usr/libexec/vantage-glyphs" "$c" ||
+	echo "*/5 * * * * /usr/libexec/vantage-glyphs" >> "$c"
+/etc/init.d/cron enable
+exit 0
