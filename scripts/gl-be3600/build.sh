@@ -46,6 +46,15 @@ if [ "$NATIVE" = 0 ]; then
 	user=(--user "$(id -u):$(id -g)")
 	case "$ENGINE" in *podman) user=(--userns=keep-id) ;; esac
 	mounts=(-v "$TOP:/src:Z" -v "$OUT:/out:Z")
+	# A git worktree keeps its repository outside the tree; scripts/getver.sh
+	# needs it for the revision (else versions end in "~unknown", which apk
+	# rejects). Mount it at the same path, read-only; SELinux labelling is
+	# disabled rather than relabelling the main checkout's .git.
+	gitdir=$(git -C "$TOP" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+	case "$gitdir" in
+	"" | "$TOP"/*) ;;
+	*) mounts+=(-v "$gitdir:$gitdir:ro" --security-opt label=disable) ;;
+	esac
 	args=(-p "$PROFILE" -o /out -j "$JOBS" -n)
 	[ -n "$SITE" ] && { mounts+=(-v "$SITE:/site:ro,Z"); args+=(-s /site); }
 	[ "$CONFIG_ONLY" = 1 ] && args+=(-c)
