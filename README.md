@@ -57,7 +57,7 @@ issue tracker.
 | WireGuard | Software (no crypto offload on this SoC); the kernel's NEON ChaCha20/Poly1305 is used |
 | USB 3.0 | SuperSpeed and high-speed devices, UAS |
 | Fan | PWM, tachometer |
-| Side screen (ST7789P3 76×284) + touch (CST816S) | `/dev/fb0`, backlight, `/dev/input/event0` with gesture keys; the extended image runs a spinner |
+| Side screen (ST7789P3 76×284) + touch (CST816S) | `/dev/fb0`, backlight, `/dev/input/event0` with gesture keys. The backlight is **off by default** to save power; the extended image runs a spinner that turns it on (`uci set slate-spinner.main.enabled=0` to keep it off there too), or set a level by hand: `echo 8 > /sys/class/backlight/backlight/brightness` (0–11) |
 | Buttons | Reset; the slide switch is `BTN_0` (`TYPE=switch`) |
 | Cross-band MLO | Off by design: the two radios are separate wiphys |
 

@@ -135,14 +135,16 @@
 	};
 
 	/* Side-screen backlight: PWM channel 3 (gpio25), the stock 12-level
-	 * table. fb_st7789p3 takes it over as fb0's backlight, so it comes on
-	 * once the panel shows its first frame and FBIOBLANK switches it.
+	 * table. fb_st7789p3 takes it over as fb0's backlight and FBIOBLANK
+	 * switches it. Off by default (level 0, PWM disabled) to save power:
+	 * nothing draws on the screen unless a user program such as
+	 * slate-spinner sets a brightness.
 	 */
 	backlight: backlight {
 		compatible = "pwm-backlight";
 		pwms = <&pwm 3 40000>;
 		brightness-levels = <0 4 8 16 32 64 96 128 160 192 224 255>;
-		default-brightness-level = <10>;
+		default-brightness-level = <0>;
 	};
 
 	/* Touch controller bus: bit-banged i2c on gpio33/34, as stock (the
