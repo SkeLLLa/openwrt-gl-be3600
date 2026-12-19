@@ -37,6 +37,7 @@ git-src
 .ccache
 .vscode*
 /site/
+/sites/*/authorized_keys
 /out/
 /feeds.log
 /prep-*.log

@@ -5,7 +5,8 @@
 #   scripts/gl-be3600/build.sh [options]
 #
 #   -p PROFILE   configs/PROFILE.config to start from (default: be3600)
-#   -s SITE      site directory, see site.example/ (default: none)
+#   -s SITE      site: a name under sites/ or a directory (default: none);
+#                see sites/README.md
 #   -o OUT       output directory (default: ./out)
 #   -j JOBS      parallel make jobs (default: nproc)
 #   -n           native build: no container (host needs the build deps)
@@ -20,7 +21,7 @@ set -euo pipefail
 TOP=$(cd "$(dirname "$0")/../.." && pwd)
 PROFILE=be3600 SITE="" OUT="$TOP/out" JOBS=$(nproc) NATIVE=0 CONFIG_ONLY=0
 
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 while getopts "p:s:o:j:nch" o; do
 	case $o in
 	p) PROFILE=$OPTARG ;; s) SITE=$OPTARG ;; o) OUT=$OPTARG ;; j) JOBS=$OPTARG ;;
@@ -31,7 +32,8 @@ done
 die() { echo "build.sh: $*" >&2; exit 1; }
 [ -f "$TOP/configs/$PROFILE.config" ] || die "no profile configs/$PROFILE.config ($(cd "$TOP/configs" && ls *.config | sed 's/\.config$//' | tr '\n' ' '))"
 if [ -n "$SITE" ]; then
-	[ -d "$SITE" ] || die "site directory $SITE not found"
+	[ ! -d "$SITE" ] && [ -d "$TOP/sites/$SITE" ] && SITE="$TOP/sites/$SITE"
+	[ -d "$SITE" ] || die "site $SITE not found (neither a directory nor sites/$SITE)"
 	SITE=$(cd "$SITE" && pwd)
 fi
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)

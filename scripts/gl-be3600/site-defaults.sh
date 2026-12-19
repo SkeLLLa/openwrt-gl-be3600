@@ -11,7 +11,7 @@
 #                                     5 GHz radio, which registers ~30 s after
 #                                     uci-defaults have run
 #   etc/dropbear/authorized_keys       from SITE_DIR/authorized_keys
-# Every setting is optional; see site.example/site.conf.
+# Every setting is optional; see sites/example-basic/site.conf.
 #
 # Everything here ends up in the image in clear text. Keep secrets such as
 # Wi-Fi passphrases out of images you share.

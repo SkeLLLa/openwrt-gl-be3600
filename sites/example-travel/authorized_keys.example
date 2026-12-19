@@ -1,0 +1,3 @@
+# Public SSH keys for root, one per line. Rename to authorized_keys
+# (which git ignores) in your copy of the site, e.g.:
+#   cp ~/.ssh/id_ed25519.pub sites/<name>/authorized_keys

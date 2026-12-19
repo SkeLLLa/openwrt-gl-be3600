@@ -1,0 +1,13 @@
+# Only the examples (example-*/) are tracked. Your own sites, e.g.
+# sites/home/, stay local: copy an example and edit the copy.
+/*
+!/.gitignore
+!/README.md
+!/example-*/
+
+# Real credentials are never tracked, not even inside an example.
+authorized_keys
+*.key
+*.pem
+*.psk
+*.secret

@@ -116,19 +116,26 @@ The images land in `out/be3600-<date>/`:
 
 ### Your own image
 
-1. Pick a profile (below), for example `be3600-router`.
-2. Copy the example site and edit it:
+1. Pick a profile (below) and an example site under [`sites/`](sites):
+
+   | Example | Profile | For |
+   |---|---|---|
+   | `example-basic` | `be3600` | annotated template with every setting |
+   | `example-router` | `be3600-router` | home or VPN/policy router on its own subnet, key-only SSH, Vantage theme |
+   | `example-travel` | `be3600-extra` | travel router: 192.168.8.1 LAN, USB tethering and modems, travelmate |
+
+2. Copy it and edit the copy:
 
    ```sh
-   cp -r site.example site          # site/ is ignored by git
-   $EDITOR site/site.conf           # hostname, LAN, time zone, Wi-Fi ...
-   cp ~/.ssh/id_ed25519.pub site/authorized_keys   # optional: SSH key login
+   cp -r sites/example-router sites/home        # sites/home/ is ignored by git
+   $EDITOR sites/home/site.conf                 # hostname, LAN, time zone, Wi-Fi ...
+   cp ~/.ssh/id_ed25519.pub sites/home/authorized_keys   # key-only SSH login
    ```
 
 3. Build:
 
    ```sh
-   scripts/gl-be3600/build.sh -p be3600-router -s site
+   scripts/gl-be3600/build.sh -p be3600-router -s home
    ```
 
    Images land in `out/be3600-router-<SITE_NAME>-<date>/`.
@@ -157,8 +164,9 @@ site's packages and **fails if `make defconfig` dropped a requested package**
 
 ### Site customisation
 
-A site directory personalises images without touching the tree; start from
-`site.example/`. All files are optional:
+A site personalises images without touching the tree. `-s` takes a name
+under `sites/` or any directory, so a site can also live outside the tree.
+All files are optional:
 
 | File | Effect |
 |---|---|
@@ -172,7 +180,10 @@ Settings from `site.conf` are applied once, on first boot (and for the 5 GHz
 radio once it registers, about 30 s later); later changes on the router are
 kept. **Everything in a site ends up in the image in clear text**: keep
 passphrases and private keys (WireGuard!) out of images you share, and
-configure VPN keys on the router after flashing.
+configure VPN keys on the router after flashing. Git tracks only the
+`sites/example-*` directories: your own sites, and any `authorized_keys`,
+`*.key`, `*.pem`, `*.psk` or `*.secret` file under `sites/`, are ignored
+(`sites/.gitignore`). See [`sites/README.md`](sites/README.md).
 
 ### By hand
 
@@ -192,7 +203,7 @@ make -j$(nproc)
 
 ```sh
 git fetch origin && git reset --hard origin/be3600   # discards local commits
-scripts/gl-be3600/build.sh -p <profile> -s site
+scripts/gl-be3600/build.sh -p <profile> -s home
 ```
 
 Maintainers bring the base up to date with
