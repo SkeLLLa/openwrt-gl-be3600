@@ -9,7 +9,8 @@ A complete, buildable OpenWrt tree with:
 
 - **image profiles** for a plain OpenWrt image, an extended one (USB modems,
   tethering, storage, VPN) and a VPN/policy router;
-- **`scripts/gl-be3600/build.sh`**, a one-command containerised build;
+- **`scripts/gl-be3600/build.sh`**, a one-command containerised build, and
+  **`flash.sh`**, a checked install over SSH;
 - **site customisation**: bake your hostname, LAN, SSH keys, Wi-Fi defaults,
   extra packages, feeds and files into your own images.
 
@@ -30,14 +31,12 @@ yet, and the 5 GHz radio depends on an out-of-tree ath12k patch.
 |---|---|
 | **`be3600`** (default) | The GL-BE3600 port: a short stack of commits on top of `master`. Build from this one |
 | `master` | Upstream base, no BE3600 changes: [perceival/openwrt-flint3](https://github.com/perceival/openwrt-flint3) `flint3-be9300`, the IPQ53xx tree that follows OpenWrt main |
+| `flint3-be9300` | Same as `master`, under upstream's name, so GitHub's **Sync fork** button can update it |
 
 `be3600` is rebased onto `master` whenever `master` moves forward, so expect
-force-pushes on it; pull with `git pull --rebase` (or re-clone). The commits
-on top of `master` are the whole port:
-
-```sh
-git log --oneline master..be3600
-```
+force-pushes on it; update a clone with `git fetch && git reset --hard
+origin/be3600` (or re-clone). The commits on top of `master` are the whole
+port: `git log --oneline master..be3600`.
 
 ## Status
 
@@ -89,30 +88,63 @@ OpenWrt writes only inside the `rootfs` UBI partition (492 MiB at 0x1200000).
 
 ## Building
 
-Linux host with podman or docker (or the build dependencies, for `-n`):
+### Requirements
+
+- Linux (x86_64) with **podman** or **docker**. `build.sh` builds its own
+  Ubuntu 24.04 build container on first use, so no other build dependencies
+  are needed on the host.
+- About **25 GB** of free disk space and a few GB of RAM.
+- Time: the first build compiles the toolchain, kernel and every package
+  (roughly 1–2 hours on a desktop CPU); later builds reuse all of it and
+  take minutes.
+
+### Quick start
 
 ```sh
 git clone https://github.com/SkeLLLa/openwrt-gl-be3600.git
 cd openwrt-gl-be3600
-scripts/gl-be3600/build.sh -p be3600            # plain OpenWrt image
-scripts/gl-be3600/build.sh -p be3600-router -s ~/my-site   # router profile + your site
+scripts/gl-be3600/build.sh                      # plain OpenWrt image (profile be3600)
 ```
 
-`build.sh` builds an Ubuntu 24.04 container
-(`scripts/gl-be3600/Containerfile`) on first use, updates and installs the
-feeds, resolves the profile (plus the site's packages) and **fails if
-`make defconfig` dropped a requested package** instead of silently leaving it
-out. Images land in `out/<profile>[-<site>]-<date>/` with `sha256sums`, the
-manifest and the resolved `diffconfig`.
+The images land in `out/be3600-<date>/`:
+
+| File | Use |
+|---|---|
+| `openwrt-…-squashfs-factory.bin` | first install from the stock GL.iNet firmware, and U-Boot recovery |
+| `openwrt-…-squashfs-sysupgrade.bin` | upgrades from OpenWrt (`flash.sh` picks this one) |
+| `sha256sums`, `*.manifest`, `*.diffconfig` | checksums, the package list, the resolved configuration |
+
+### Your own image
+
+1. Pick a profile (below), for example `be3600-router`.
+2. Copy the example site and edit it:
+
+   ```sh
+   cp -r site.example site          # site/ is ignored by git
+   $EDITOR site/site.conf           # hostname, LAN, time zone, Wi-Fi ...
+   cp ~/.ssh/id_ed25519.pub site/authorized_keys   # optional: SSH key login
+   ```
+
+3. Build:
+
+   ```sh
+   scripts/gl-be3600/build.sh -p be3600-router -s site
+   ```
+
+   Images land in `out/be3600-router-<SITE_NAME>-<date>/`.
+
+`build.sh` updates and installs the feeds, resolves the profile plus the
+site's packages and **fails if `make defconfig` dropped a requested package**
+(a typo or a missing feed) instead of silently leaving it out.
 
 | Option | |
 |---|---|
 | `-p PROFILE` | `configs/PROFILE.config` (default `be3600`) |
-| `-s SITE` | site directory, see below |
+| `-s SITE` | site directory, see [Site customisation](#site-customisation) |
 | `-o OUT` | output directory (default `./out`) |
 | `-j JOBS` | parallel jobs (default `nproc`) |
-| `-n` | native build, no container |
-| `-c` | only resolve the configuration |
+| `-n` | native build, no container (the host then needs OpenWrt's [build dependencies](https://openwrt.org/docs/guide-developer/toolchain/install-buildsystem)) |
+| `-c` | only resolve the configuration (`.config`), do not build |
 
 ### Profiles
 
@@ -130,7 +162,7 @@ A site directory personalises images without touching the tree; start from
 
 | File | Effect |
 |---|---|
-| `site.conf` | First-boot settings: hostname, time zone, LAN address and domain, SSH key-only login, root password hash, Wi-Fi country, SSIDs and key |
+| `site.conf` | First-boot settings: image name (`SITE_NAME`), hostname, time zone, LAN address and domain, SSH key-only login, root password hash, Wi-Fi country, SSIDs and key |
 | `authorized_keys` | Installed as `/etc/dropbear/authorized_keys` |
 | `packages.config` | `CONFIG_PACKAGE_…=y` lines on top of the profile |
 | `feeds.conf` | Extra feeds appended to `feeds.conf.default` (e.g. a LuCI theme) |
@@ -144,6 +176,8 @@ configure VPN keys on the router after flashing.
 
 ### By hand
 
+Without the script, as any OpenWrt tree:
+
 ```sh
 ./scripts/feeds update -a && ./scripts/feeds install -a
 cp configs/be3600.config .config
@@ -154,35 +188,89 @@ make -j$(nproc)
 `EXTRA_IMAGE_NAME=<name>` prefixes the image file names. Images land in
 `bin/targets/qualcommbe/ipq53xx/`.
 
+### Updating
+
+```sh
+git fetch origin && git reset --hard origin/be3600   # discards local commits
+scripts/gl-be3600/build.sh -p <profile> -s site
+```
+
+Maintainers bring the base up to date with
+`scripts/gl-be3600/sync-upstream.sh -r`: it fetches upstream, fast-forwards
+`master` and `flint3-be9300`, rebases `be3600` and prints the push commands.
+
 ## Installing
 
-For each build:
+### 1. Back up the NAND (once, before the first install)
 
-- `…-squashfs-factory.bin`: from the stock firmware and for U-Boot recovery.
-- `…-squashfs-sysupgrade.bin`: `sysupgrade` from an existing OpenWrt build.
+The `0:ART` partition holds this unit's radio calibration and MAC addresses
+and exists nowhere else. With the router on stock firmware (192.168.8.1, the
+stock admin password) or on OpenWrt:
 
-**From stock firmware.** Upload `factory.bin` on the stock local-upgrade page
-with "keep settings" off.
+```sh
+scripts/gl-be3600/backup-mtd.sh root@192.168.8.1
+```
 
-**From OpenWrt.** `sysupgrade …-squashfs-sysupgrade.bin` keeps settings;
-`sysupgrade -n` wipes them. A FIT without a `ubi` section (such as a bare
-kernel `.itb`) is refused: written through `sysupgrade` it would land in the
-kernel UBI volume and leave the device unbootable.
+It writes `./backup/mtd<N>_<name>.bin` and `SHA256SUMS` (about 510 MB; three
+password prompts). Keep it somewhere safe.
 
-**Back to stock.** `sysupgrade -n be3600-<version>.bin` with a stock GL.iNet
-image (from https://dl.gl-inet.com/router/be3600/). The FIT's `ubi` section
-is written with `ubiformat`, as the stock firmware does; OpenWrt settings are
-never carried over.
+### 2. From the stock GL.iNet firmware
 
-**U-Boot web recovery.** Power off, hold reset, apply power and keep holding
-until the recovery mode starts. Set the PC to 192.168.1.2/24, browse to
-http://192.168.1.1, upload `factory.bin` or a stock `.bin`, wait about three
-minutes.
+1. Check the image: `sha256sum -c sha256sums` in the build's output
+   directory (an "image not found" line for files you did not copy is fine).
+2. In the GL.iNet web interface (http://192.168.8.1): **System → Upgrade →
+   Local Upgrade**, upload `…-squashfs-factory.bin`, turn **Keep Settings
+   off**, and install.
+3. Wait about three minutes. The router comes back at **192.168.1.1** (or the
+   site's `LAN_IPADDR`).
 
-**First boot** (without a site): LAN hands out DHCP from 192.168.1.1, WAN
-takes its address by DHCP, `ssh root@192.168.1.1` with no password (set one:
-`passwd`). Both radios are present but disabled, as OpenWrt does by default,
-and take the country code stored in ART.
+### 3. Upgrading from OpenWrt
+
+```sh
+scripts/gl-be3600/flash.sh 192.168.1.1                    # newest build under ./out, keeps settings
+scripts/gl-be3600/flash.sh -n 192.168.1.1 out/<build>/    # a given build, wipes settings
+```
+
+`flash.sh` checks the image against `sha256sums`, the router's board name,
+the copy on the router and `sysupgrade --test`, asks for confirmation and
+then runs `sysupgrade`. Settings are kept unless `-n` is given; use `-n` to
+apply a changed site's first-boot settings. By hand:
+
+```sh
+scp -O out/<build>/*-sysupgrade.bin root@192.168.1.1:/tmp/fw.bin
+ssh root@192.168.1.1 sysupgrade [-n] /tmp/fw.bin
+```
+
+`sysupgrade` refuses a FIT without a `ubi` section (such as a bare kernel
+`.itb`): written that way it would land in the kernel UBI volume and leave
+the device unbootable.
+
+### Back to stock
+
+With a stock GL.iNet image (`be3600-<version>.bin` from
+https://dl.gl-inet.com/router/be3600/):
+
+```sh
+scripts/gl-be3600/flash.sh 192.168.1.1 be3600-<version>.bin   # always wipes settings
+```
+
+The FIT's `ubi` section is written with `ubiformat`, as the stock firmware
+does; OpenWrt settings are never carried over.
+
+### Recovery (U-Boot web recovery)
+
+Works whatever is installed. Power off, hold reset, apply power and keep
+holding until the recovery mode starts. Set the PC to 192.168.1.2/24, browse
+to http://192.168.1.1, upload `…-squashfs-factory.bin` or a stock `.bin`, and
+wait about three minutes.
+
+### First boot
+
+Without a site: LAN hands out DHCP from 192.168.1.1, WAN takes its address by
+DHCP, `ssh root@192.168.1.1` with no password; set one with `passwd` (LuCI
+is open until then). Both radios are present but disabled, as OpenWrt does by
+default, and take the country code stored in ART. With a site, its
+`site.conf` settings apply instead.
 
 ## Adding packages
 
