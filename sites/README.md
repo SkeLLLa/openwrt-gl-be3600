@@ -1,7 +1,8 @@
 # Sites
 
 A site personalises the images `scripts/gl-be3600/build.sh` builds, without
-changing the tree. Copy an example, edit the copy, build with it:
+changing the tree. `scripts/gl-be3600/configure.sh` creates one interactively.
+Or copy an example, edit the copy, build with it:
 
 ```sh
 cp -r sites/example-router sites/home        # sites/home/ is ignored by git

@@ -11,6 +11,8 @@
 #   -j JOBS      parallel make jobs (default: nproc)
 #   -n           native build: no container (host needs the build deps)
 #   -c           only resolve the configuration (feeds + .config), no build
+#   -m           open make menuconfig on the resolved configuration and save
+#                the package changes to SITE/packages.config (needs -s)
 #   -h           help
 #
 # By default the build runs in a container (podman, else docker) built from
@@ -19,13 +21,13 @@
 set -euo pipefail
 
 TOP=$(cd "$(dirname "$0")/../.." && pwd)
-PROFILE=be3600 SITE="" OUT="$TOP/out" JOBS=$(nproc) NATIVE=0 CONFIG_ONLY=0
+PROFILE=be3600 SITE="" OUT="$TOP/out" JOBS=$(nproc) NATIVE=0 CONFIG_ONLY=0 MENU=0
 
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-while getopts "p:s:o:j:nch" o; do
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "p:s:o:j:ncmh" o; do
 	case $o in
 	p) PROFILE=$OPTARG ;; s) SITE=$OPTARG ;; o) OUT=$OPTARG ;; j) JOBS=$OPTARG ;;
-	n) NATIVE=1 ;; c) CONFIG_ONLY=1 ;; h) usage ;; *) usage 1 ;;
+	n) NATIVE=1 ;; c) CONFIG_ONLY=1 ;; m) MENU=1 CONFIG_ONLY=1 ;; h) usage ;; *) usage 1 ;;
 	esac
 done
 
@@ -36,6 +38,7 @@ if [ -n "$SITE" ]; then
 	[ -d "$SITE" ] || die "site $SITE not found (neither a directory nor sites/$SITE)"
 	SITE=$(cd "$SITE" && pwd)
 fi
+[ "$MENU" = 0 ] || [ -n "$SITE" ] || die "-m needs a site (-s) to save the package changes to"
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 
 # ---------------------------------------------------------------- container
@@ -58,9 +61,11 @@ if [ "$NATIVE" = 0 ]; then
 	*) mounts+=(-v "$gitdir:$gitdir:ro" --security-opt label=disable) ;;
 	esac
 	args=(-p "$PROFILE" -o /out -j "$JOBS" -n)
-	[ -n "$SITE" ] && { mounts+=(-v "$SITE:/site:ro,Z"); args+=(-s /site); }
-	[ "$CONFIG_ONLY" = 1 ] && args+=(-c)
-	exec "$ENGINE" run --rm "${user[@]}" -e HOME=/tmp "${mounts[@]}" -w /src "$IMAGE" \
+	site_mode=ro; tty=()
+	[ "$MENU" = 1 ] && { site_mode=rw; tty=(-it); args+=(-m); }
+	[ -n "$SITE" ] && { mounts+=(-v "$SITE:/site:$site_mode,Z"); args+=(-s /site); }
+	[ "$CONFIG_ONLY" = 1 ] && [ "$MENU" = 0 ] && args+=(-c)
+	exec "$ENGINE" run --rm "${tty[@]}" "${user[@]}" -e HOME=/tmp -e TERM="${TERM:-xterm}" "${mounts[@]}" -w /src "$IMAGE" \
 		scripts/gl-be3600/build.sh "${args[@]}"
 fi
 
@@ -84,9 +89,15 @@ cp "configs/$PROFILE.config" .config
 [ -n "$SITE" ] && [ -f "$SITE/packages.config" ] && cat "$SITE/packages.config" >> .config
 make defconfig >/dev/null
 # make defconfig silently drops what it cannot satisfy: fail loudly instead.
+# Packages the site switches off ("# CONFIG_PACKAGE_x is not set") are meant
+# to be missing.
+off=$( { [ -n "$SITE" ] && cat "$SITE/packages.config" 2>/dev/null; } |
+	sed -n 's/^# \(CONFIG_PACKAGE_[^ ]*\) is not set$/\1/p' || true)
 missing=$(cat "configs/$PROFILE.config" ${SITE:+"$SITE/packages.config"} 2>/dev/null |
 	sed -n 's/^\(CONFIG_PACKAGE_[^=]*\)=y$/\1/p' | sort -u |
-	while read -r sym; do grep -qx "$sym=y" .config || echo "${sym#CONFIG_PACKAGE_}"; done)
+	while read -r sym; do
+		grep -qx "$sym=y" .config || grep -qx "$sym" <<<"$off" || echo "${sym#CONFIG_PACKAGE_}"
+	done)
 [ -z "$missing" ] || die "packages dropped by make defconfig (missing feed or conflict): $missing"
 
 # Site files: site/files plus first-boot settings generated from site.conf,
@@ -99,6 +110,26 @@ if [ -n "$SITE" ]; then
 	scripts/gl-be3600/site-defaults.sh "$SITE" "$SITE_FILES"
 fi
 
+if [ "$MENU" = 1 ]; then
+	cp .config /tmp/config.before
+	make menuconfig
+	make defconfig >/dev/null
+	# Packages switched on or off relative to profile + site, as site lines.
+	pk() { sed -n 's/^CONFIG_PACKAGE_\([^=]*\)=y$/\1/p' "$1" | sort; }
+	added=$(comm -13 <(pk /tmp/config.before) <(pk .config))
+	removed=$(comm -23 <(pk /tmp/config.before) <(pk .config))
+	if [ -z "$added$removed" ]; then
+		echo "menuconfig: no package changes"
+	else
+		{
+			echo "# from make menuconfig, $(date +%F)"
+			for p in $added; do echo "CONFIG_PACKAGE_$p=y"; done
+			for p in $removed; do echo "# CONFIG_PACKAGE_$p is not set"; done
+		} >> "$SITE/packages.config"
+		echo "menuconfig: $(echo "$added" | grep -c . || true) added, $(echo "$removed" | grep -c . || true) removed -> packages.config"
+	fi
+	exit 0
+fi
 [ "$CONFIG_ONLY" = 1 ] && { echo "configuration resolved (.config)"; exit 0; }
 
 echo "== download"

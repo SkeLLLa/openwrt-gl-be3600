@@ -9,7 +9,8 @@ A complete, buildable OpenWrt tree with:
 
 - **image profiles** for a plain OpenWrt image, an extended one (USB modems,
   tethering, storage, VPN), a VPN/policy router, and router + travel in one;
-- **`scripts/gl-be3600/build.sh`**, a one-command containerised build, and
+- **`scripts/gl-be3600/build.sh`**, a one-command containerised build,
+  **`configure.sh`**, an interactive package and settings picker, and
   **`flash.sh`**, a checked install over SSH;
 - **site customisation**: bake your hostname, LAN, SSH keys, Wi-Fi defaults,
   extra packages, feeds and files into your own images.
@@ -116,6 +117,21 @@ The images land in `out/be3600-<date>/`:
 
 ### Your own image
 
+The quickest way is the interactive wizard:
+
+```sh
+scripts/gl-be3600/configure.sh
+```
+
+It asks for a profile and package groups (VPNs, policy routing, USB modems,
+storage, ad blocking, SQM, …; [`package-groups`](scripts/gl-be3600/package-groups)),
+lets you search the full package list and add single packages, can open
+`make menuconfig` for anything else, asks the first-boot settings (hostname,
+LAN, time zone, Wi-Fi, SSH key, root password), writes them as
+`sites/<name>/`, checks that every package resolves and offers to build.
+
+By hand:
+
 1. Pick a profile (below) and an example site under [`sites/`](sites):
 
    | Example | Profile | For |
@@ -153,6 +169,7 @@ site's packages and **fails if `make defconfig` dropped a requested package**
 | `-j JOBS` | parallel jobs (default `nproc`) |
 | `-n` | native build, no container (the host then needs OpenWrt's [build dependencies](https://openwrt.org/docs/guide-developer/toolchain/install-buildsystem)) |
 | `-c` | only resolve the configuration (`.config`), do not build |
+| `-m` | open `make menuconfig` on profile + site and save the package changes to the site's `packages.config` (needs `-s`) |
 
 ### Profiles
 

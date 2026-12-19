@@ -1,0 +1,37 @@
+# Package groups offered by scripts/gl-be3600/configure.sh.
+#
+#   id | title | packages (space-separated; -name switches a package off) | feed (optional)
+#
+# A group whose packages a feed provides names it in the last field, as a
+# feeds.conf line; configure.sh adds it to the site's feeds.conf.
+
+wireguard  | VPN: WireGuard                                      | luci-proto-wireguard wireguard-tools
+openvpn    | VPN: OpenVPN client/server                          | luci-proto-openvpn openvpn-openssl
+netbird    | VPN: NetBird mesh                                   | netbird
+zerotier   | VPN: ZeroTier mesh                                  | zerotier
+tailscale  | VPN: Tailscale                                      | tailscale
+pbr        | Policy-based routing (pbr, dnsmasq nftsets)         | pbr luci-app-pbr dnsmasq-full -dnsmasq
+mwan3      | Multi-WAN failover / load balancing (mwan3)         | mwan3 luci-app-mwan3
+travelmate | Travel: join hotel/venue Wi-Fi as uplink            | travelmate luci-app-travelmate
+modem      | USB modems: QMI, MBIM, NCM, PPP, ECM/RNDIS          | kmod-usb2 kmod-usb-net-qmi-wwan kmod-usb-net-cdc-mbim kmod-usb-net-cdc-ncm kmod-usb-net-huawei-cdc-ncm kmod-usb-net-cdc-ether kmod-usb-net-rndis kmod-usb-net-sierrawireless kmod-usb-serial-option kmod-usb-serial-sierrawireless kmod-usb-serial-qualcomm kmod-usb-acm kmod-usb-wdm usb-modeswitch uqmi umbim comgt comgt-ncm luci-proto-qmi luci-proto-mbim luci-proto-ncm luci-proto-3g picocom
+tethering  | Phone tethering (iPhone, Android) + USB Ethernet    | kmod-usb-net-ipheth usbmuxd kmod-usb-net-cdc-ether kmod-usb-net-rndis kmod-usb-net-cdc-ncm kmod-usb-net-rtl8152 kmod-usb-net-asix-ax88179
+storage    | USB storage + filesystems + Samba sharing           | kmod-usb3 kmod-usb-storage kmod-usb-storage-uas kmod-fs-vfat kmod-fs-exfat kmod-fs-ntfs3 kmod-fs-ext4 kmod-fs-f2fs kmod-nls-cp437 kmod-nls-iso8859-1 kmod-nls-utf8 block-mount blockd usbutils luci-app-samba4
+adblock    | Ad blocking (adblock-fast)                          | adblock-fast luci-app-adblock-fast
+banip      | IP blocklists (banIP)                               | banip luci-app-banip
+sqm        | SQM / smart queueing against bufferbloat            | sqm-scripts luci-app-sqm
+ddns       | Dynamic DNS                                         | ddns-scripts luci-app-ddns
+upnp       | UPnP / NAT-PMP port forwarding                      | luci-app-upnp
+acme       | Let's Encrypt certificates (acme.sh)                | acme-acmesh luci-app-acme
+watchcat   | Watchcat: reboot/restart on lost connectivity       | watchcat luci-app-watchcat
+nlbwmon    | Per-host bandwidth accounting (nlbwmon)             | nlbwmon luci-app-nlbwmon
+statistics | Statistics graphs (collectd)                        | luci-app-statistics
+wol        | Wake-on-LAN                                         | etherwake luci-app-wol
+ha         | Home Assistant OpenWrt integrations (ubus/rpcd)     | uhttpd-mod-ubus rpcd-mod-file rpcd-mod-iwinfo rpcd-mod-luci rpcd-mod-rpcsys
+https      | LuCI over HTTPS                                     | luci-ssl
+wpad-full  | Full wpad (WPA-Enterprise, 802.11r/k/v)             | wpad-mbedtls -wpad-basic-mbedtls
+ttyd       | Web terminal (ttyd)                                 | luci-app-ttyd
+pkgmgr     | LuCI package manager                                | luci-app-package-manager
+tools      | Tools: tcpdump, iperf3, htop, nano, ethtool, curl   | tcpdump iperf3 htop nano ethtool curl
+zram       | Compressed RAM swap (zram)                          | zram-swap
+vantage    | Vantage LuCI theme                                  | luci-theme-vantage luci-app-vantage luci-app-vantage-traffic | src-git vantage https://github.com/anothaDev/luci-theme-vantage.git
+spinner    | Side-screen spinner (turns the screen on)           | slate-spinner
