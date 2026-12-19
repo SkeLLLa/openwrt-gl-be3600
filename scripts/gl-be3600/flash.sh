@@ -51,7 +51,7 @@ case "$(basename "$IMG")" in *factory*|be3600-*) KEEP=0 ;; esac
 
 SSH=(ssh -o ConnectTimeout=10 "$R")
 board=$("${SSH[@]}" 'cat /tmp/sysinfo/board_name 2>/dev/null') || die "cannot reach $R over SSH"
-[ "$board" = "glinet,gl-be3600" ] || die "$R reports board '$board', not glinet,gl-be3600"
+[ "$board" = "gl.inet,gl-be3600" ] || die "$R reports board '$board', not gl.inet,gl-be3600"
 "${SSH[@]}" '[ ! -e /etc/glversion ]' ||
 	die "$R runs the stock GL.iNet firmware: install the factory.bin from its web interface"
 echo "router:   $R ($("${SSH[@]}" '. /etc/openwrt_release; echo "$DISTRIB_DESCRIPTION"'))"
