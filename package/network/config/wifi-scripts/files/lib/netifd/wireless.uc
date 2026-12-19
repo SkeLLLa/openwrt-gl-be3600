@@ -409,7 +409,8 @@ const default_config_attr = {
 };
 
 const wdev_args = {
-	device: ""
+	device: "",
+	ubus_rpc_session: ""
 };
 
 function wdev_call(req, cb)
