@@ -72,6 +72,9 @@ define prepare_rootfs
 	$(if $(2),@if [ -d '$(2)' ]; then \
 		$(call file_copy,$(2)/.,$(1)); \
 	fi)
+	$(if $(2),$(if $(SITE_FILES),@if [ -d '$(SITE_FILES)' ]; then \
+		$(call file_copy,$(SITE_FILES)/.,$(1)); \
+	fi))
 	@mkdir -p $(1)/etc/rc.d
 	@mkdir -p $(1)/var/lock
 	@( \
