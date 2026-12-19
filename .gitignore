@@ -36,3 +36,8 @@ git-src
 .cproject
 .ccache
 .vscode*
+/site/
+/out/
+/feeds.log
+/prep-*.log
+/build*.log

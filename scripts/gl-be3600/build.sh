@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Build GL-BE3600 images from a profile in configs/, optionally customised by a
+# site directory (extra packages, extra feeds, first-boot settings, files).
+#
+#   scripts/gl-be3600/build.sh [options]
+#
+#   -p PROFILE   configs/PROFILE.config to start from (default: be3600)
+#   -s SITE      site directory, see site.example/ (default: none)
+#   -o OUT       output directory (default: ./out)
+#   -j JOBS      parallel make jobs (default: nproc)
+#   -n           native build: no container (host needs the build deps)
+#   -c           only resolve the configuration (feeds + .config), no build
+#   -h           help
+#
+# By default the build runs in a container (podman, else docker) built from
+# scripts/gl-be3600/Containerfile. Images land in OUT/<name>-<date>/ with
+# sha256sums, the manifest and the resolved configuration.
+set -euo pipefail
+
+TOP=$(cd "$(dirname "$0")/../.." && pwd)
+PROFILE=be3600 SITE="" OUT="$TOP/out" JOBS=$(nproc) NATIVE=0 CONFIG_ONLY=0
+
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "p:s:o:j:nch" o; do
+	case $o in
+	p) PROFILE=$OPTARG ;; s) SITE=$OPTARG ;; o) OUT=$OPTARG ;; j) JOBS=$OPTARG ;;
+	n) NATIVE=1 ;; c) CONFIG_ONLY=1 ;; h) usage ;; *) usage 1 ;;
+	esac
+done
+
+die() { echo "build.sh: $*" >&2; exit 1; }
+[ -f "$TOP/configs/$PROFILE.config" ] || die "no profile configs/$PROFILE.config ($(cd "$TOP/configs" && ls *.config | sed 's/\.config$//' | tr '\n' ' '))"
+if [ -n "$SITE" ]; then
+	[ -d "$SITE" ] || die "site directory $SITE not found"
+	SITE=$(cd "$SITE" && pwd)
+fi
+mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
+
+# ---------------------------------------------------------------- container
+if [ "$NATIVE" = 0 ]; then
+	ENGINE=$(command -v podman || command -v docker || true)
+	[ -n "$ENGINE" ] || die "neither podman nor docker found (use -n for a native build)"
+	IMAGE=openwrt-gl-be3600-build:24.04
+	"$ENGINE" image exists "$IMAGE" 2>/dev/null || "$ENGINE" image inspect "$IMAGE" >/dev/null 2>&1 ||
+		"$ENGINE" build -t "$IMAGE" -f "$TOP/scripts/gl-be3600/Containerfile" "$TOP/scripts/gl-be3600"
+	user=(--user "$(id -u):$(id -g)")
+	case "$ENGINE" in *podman) user=(--userns=keep-id) ;; esac
+	mounts=(-v "$TOP:/src:Z" -v "$OUT:/out:Z")
+	args=(-p "$PROFILE" -o /out -j "$JOBS" -n)
+	[ -n "$SITE" ] && { mounts+=(-v "$SITE:/site:ro,Z"); args+=(-s /site); }
+	[ "$CONFIG_ONLY" = 1 ] && args+=(-c)
+	exec "$ENGINE" run --rm "${user[@]}" -e HOME=/tmp "${mounts[@]}" -w /src "$IMAGE" \
+		scripts/gl-be3600/build.sh "${args[@]}"
+fi
+
+# ---------------------------------------------------------------- native build
+cd "$TOP"
+site_conf() { [ -n "$SITE" ] && [ -f "$SITE/site.conf" ] && (. "$SITE/site.conf"; eval "echo \"\${$1:-}\"") || true; }
+NAME=$PROFILE
+[ -n "$SITE" ] && NAME="$PROFILE-$(site_conf SITE_NAME)" && [ "$NAME" = "$PROFILE-" ] && NAME="$PROFILE-$(basename "$SITE")"
+
+echo "== feeds"
+if [ -n "$SITE" ] && [ -f "$SITE/feeds.conf" ]; then
+	cat feeds.conf.default "$SITE/feeds.conf" > feeds.conf
+else
+	rm -f feeds.conf
+fi
+./scripts/feeds update -a >/tmp/feeds-update.log 2>&1 || { tail -20 /tmp/feeds-update.log; die "feeds update failed"; }
+./scripts/feeds install -a >/tmp/feeds-install.log 2>&1 || { tail -20 /tmp/feeds-install.log; die "feeds install failed"; }
+
+echo "== configuration ($NAME)"
+cp "configs/$PROFILE.config" .config
+[ -n "$SITE" ] && [ -f "$SITE/packages.config" ] && cat "$SITE/packages.config" >> .config
+make defconfig >/dev/null
+# make defconfig silently drops what it cannot satisfy: fail loudly instead.
+missing=$(cat "configs/$PROFILE.config" ${SITE:+"$SITE/packages.config"} 2>/dev/null |
+	sed -n 's/^\(CONFIG_PACKAGE_[^=]*\)=y$/\1/p' | sort -u |
+	while read -r sym; do grep -qx "$sym=y" .config || echo "${sym#CONFIG_PACKAGE_}"; done)
+[ -z "$missing" ] || die "packages dropped by make defconfig (missing feed or conflict): $missing"
+
+# Site files: site/files plus first-boot settings generated from site.conf,
+# overlaid after the tree's files/ (see SITE_FILES in include/rootfs.mk).
+SITE_FILES=""
+if [ -n "$SITE" ]; then
+	SITE_FILES="$TOP/build_dir/site-files"
+	rm -rf "$SITE_FILES"; mkdir -p "$SITE_FILES"
+	[ -d "$SITE/files" ] && cp -a "$SITE/files/." "$SITE_FILES/"
+	scripts/gl-be3600/site-defaults.sh "$SITE" "$SITE_FILES"
+fi
+
+[ "$CONFIG_ONLY" = 1 ] && { echo "configuration resolved (.config)"; exit 0; }
+
+echo "== download"
+make -j"$JOBS" download >/tmp/download.log 2>&1 || { tail -20 /tmp/download.log; die "download failed"; }
+echo "== build (log: build.log)"
+make -j"$JOBS" EXTRA_IMAGE_NAME="$NAME" SITE_FILES="$SITE_FILES" >build.log 2>&1 ||
+	{ grep -nE "ERROR|Error [0-9]" build.log | tail -15; die "build failed, see build.log (or rerun with -j1 V=s)"; }
+
+dest="$OUT/$NAME-$(date +%Y%m%d)"
+mkdir -p "$dest"
+bin=bin/targets/qualcommbe/ipq53xx
+cp "$bin"/openwrt-"$NAME"-*-squashfs-factory.bin "$bin"/openwrt-"$NAME"-*-squashfs-sysupgrade.bin "$bin"/openwrt-"$NAME"-*.manifest "$dest/"
+./scripts/diffconfig.sh > "$dest/$NAME.diffconfig"
+(cd "$dest" && sha256sum ./*.bin ./*.manifest | sed 's| \./| |' > sha256sums)
+echo "== done: $dest"
+ls -l "$dest"
