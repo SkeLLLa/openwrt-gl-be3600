@@ -1,0 +1,80 @@
+Subject: [PATCH] wifi: ath12k: legacy userPD host DDR and DT BDF offset
+
+The named-memory contract (329) needs a "host-ddr-mem" region for the HOST
+DDR and BDF chunks. Older multi-PD firmware (GL-BE3600, WLAN.WBE.1.4) has no
+such block: with qcom,legacy-userpd-bootinfo, fall back to the firmware
+region (index 0) and place the board data at qcom,bdf-address-offset into
+it, as the stock firmware does. Replaces the old 311/312.
+
+--- a/drivers/net/wireless/ath/ath12k/qmi.c
++++ b/drivers/net/wireless/ath/ath12k/qmi.c
+@@ -3112,6 +3112,7 @@
+ 	struct ath12k_hw_group *ag = ab->ag;
+ 	struct reserved_mem *rmem;
+ 	size_t avail_rmem_size;
++	u32 bdf_addr_offset;
+ 	int i, idx, mlo_idx, ret;
+ 	int mlo_size = 0;
+ 
+@@ -3134,6 +3135,12 @@
+ 		switch (ab->qmi.target_mem[i].type) {
+ 		case HOST_DDR_REGION_TYPE:
+ 			rmem = ath12k_core_get_rmem_by_name(ab, "host-ddr-mem");
++			/* Legacy userPD layouts (WLAN.WBE.1.4) name no host-DDR
++			 * block: the firmware region is the host DDR.
++			 */
++			if (!rmem && of_property_read_bool(ab->dev->of_node,
++							   "qcom,legacy-userpd-bootinfo"))
++				rmem = ath12k_core_get_reserved_mem(ab, 0);
+ 			if (!rmem) {
+ 				ret = -ENODEV;
+ 				goto out;
+@@ -3163,13 +3170,35 @@
+ 			idx++;
+ 			break;
+ 		case BDF_MEM_REGION_TYPE:
++			/* Board data sits at the start of the PD's host-DDR block
++			 * when one is named. Legacy userPD layouts name none: it
++			 * then sits at an offset into the firmware region. The DT
++			 * may set that offset (qcom,bdf-address-offset).
++			 */
++			bdf_addr_offset = 0;
+ 			rmem = ath12k_core_get_rmem_by_name(ab, "host-ddr-mem");
++			if (!rmem && of_property_read_bool(ab->dev->of_node,
++							   "qcom,legacy-userpd-bootinfo")) {
++				rmem = ath12k_core_get_reserved_mem(ab, 0);
++				bdf_addr_offset = ab->hw_params->bdf_addr_offset;
++			}
+ 			if (!rmem) {
+ 				ret = -ENODEV;
+ 				goto out;
+ 			}
++			of_property_read_u32(ab->dev->of_node,
++					     "qcom,bdf-address-offset",
++					     &bdf_addr_offset);
++
++			if (bdf_addr_offset >= rmem->size) {
++				ath12k_err(ab,
++					   "BDF offset 0x%x exceeds reserved size %pa\n",
++					   bdf_addr_offset, &rmem->size);
++				ret = -EINVAL;
++				goto out;
++			}
+ 
+-			avail_rmem_size = rmem->size;
++			avail_rmem_size = rmem->size - bdf_addr_offset;
+ 			if (avail_rmem_size < ab->qmi.target_mem[i].size) {
+ 				ath12k_dbg(ab, ATH12K_DBG_QMI,
+ 					   "failed to assign mem type %u req size %u avail size %zu\n",
+@@ -3179,7 +3208,10 @@
+ 				ret = -EINVAL;
+ 				goto out;
+ 			}
+-			ab->qmi.target_mem[idx].paddr = rmem->base;
++			ab->qmi.target_mem[idx].paddr = rmem->base + bdf_addr_offset;
++			ath12k_info(ab, "using BDF offset 0x%x addr %pa\n",
++				    bdf_addr_offset,
++				    &ab->qmi.target_mem[idx].paddr);
+ 			ab->qmi.target_mem[idx].v.ioaddr =
+ 				ioremap(ab->qmi.target_mem[idx].paddr,
+ 					ab->qmi.target_mem[i].size);

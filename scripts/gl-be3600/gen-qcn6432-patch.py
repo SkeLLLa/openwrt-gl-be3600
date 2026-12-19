@@ -16,6 +16,7 @@ onto backports-7.2-rc4's restructured ("wifi7 family") ath12k:
     root PD is started.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,16 @@ def edit(rel, old, new, count=1):
     if s.count(old) != count:
         raise SystemExit("anchor mismatch in %s: %r found %d times" % (rel, old[:60], s.count(old)))
     open(p, "w").write(s.replace(old, new))
+
+
+def insert_struct_tail(rel, opener, text):
+    """Insert text right before the closing brace of the struct opened by opener."""
+    p = os.path.join(B, rel)
+    s = open(p).read()
+    if s.count(opener) != 1:
+        raise SystemExit("anchor mismatch in %s: %r found %d times" % (rel, opener, s.count(opener)))
+    i = s.index("\n};", s.index(opener)) + 1
+    open(p, "w").write(s[:i] + text + s[i:])
 
 
 def append(rel, text):
@@ -279,42 +290,8 @@ edit("qmi.c",
      "\t\treturn ret;\n"
      "\t}\n")
 
-# qmi.c: a PD may name its own host-DDR block ("host-ddr-mem", like the PCI
-# fixed-memory path); host DDR and board data then come from it instead of
-# region 0 (which for a companion PD is the shared Q6 code region).
-edit("qmi.c",
-     "\t\tcase HOST_DDR_REGION_TYPE:\n"
-     "\t\t\trmem = ath12k_core_get_reserved_mem(ab, 0);\n",
-     "\t\tcase HOST_DDR_REGION_TYPE:\n"
-     "\t\t\trmem = ath12k_core_get_rmem_by_name(ab, \"host-ddr-mem\");\n"
-     "\t\t\tif (!rmem)\n"
-     "\t\t\t\trmem = ath12k_core_get_reserved_mem(ab, 0);\n")
-p = os.path.join(B, "qmi.c")
-s = open(p).read()
-a = s.index("\t\tcase BDF_MEM_REGION_TYPE:\n")
-marker = "\t\t\t\tbdf_addr_offset = ab->hw_params->bdf_addr_offset;\n"
-b = s.index(marker, a) + len(marker)
-s = s[:a] + r'''		case BDF_MEM_REGION_TYPE:
-			/* Board data sits at the start of the PD's host-DDR block
-			 * when one is named, else at an offset into region 0.
-			 */
-			rmem = ath12k_core_get_rmem_by_name(ab, "host-ddr-mem");
-			if (rmem) {
-				bdf_addr_offset = 0;
-			} else {
-				rmem = ath12k_core_get_reserved_mem(ab, 0);
-				if (!rmem) {
-					ret = -ENODEV;
-					goto out;
-				}
-				bdf_addr_offset = ab->hw_params->bdf_addr_offset;
-			}
-
-			of_property_read_u32(ab->dev->of_node,
-					     "qcom,bdf-address-offset",
-					     &bdf_addr_offset);
-''' + s[b:]
-open(p, "w").write(s)
+# qmi.c: host DDR and board data by "host-ddr-mem" come from flint3's 329
+# plus 896 (legacy fallback and DT BDF offset).
 
 # qmi.c: the QCN6432 firmware also asks for a small AFC payload buffer
 # (type 0xa, 8 KiB). It is plain DMA memory, not a reserved region; give it
@@ -470,7 +447,9 @@ q = q.replace(".ring_mask = &ath12k_wifi7_hw_ring_mask_ipq5332",
               ".ring_mask = &ath12k_wifi7_hw_ring_mask_qcn6432")
 q = q.replace(".ce_ie_addr = &ath12k_wifi7_ce_ie_addr_ipq5332", ".ce_ie_addr = NULL")
 q = q.replace(".ce_remap = &ath12k_wifi7_ce_remap_ipq5332", ".ce_remap = NULL")
-q = q.replace(".bdf_addr_offset = 0x1A00000", ".bdf_addr_offset = 0")
+# The QCN6432 clone defaults to offset 0 whatever ipq5332 uses (0x1A00000 in
+# older trees, 0xC00000 upstream); the DT can still override it (patch 895).
+q = re.sub(r"\.bdf_addr_offset = 0x[0-9A-Fa-f]+,", ".bdf_addr_offset = 0,", q)
 for needle in (".hw_rev = ATH12K_HW_QCN6432_HW10", '.dir = "QCN6432/hw1.0"',
                "SERVICE_INS_ID_V01_QCN6432", "ring_mask_qcn6432", ".ce_ie_addr = NULL",
                ".ce_remap = NULL", ".bdf_addr_offset = 0,"):
@@ -502,9 +481,9 @@ edit("wifi7/ahb.c",
 
 # --------------------------------------------------------------------------
 # ahb.h: hybrid state
-edit("ahb.h",
-     "\tbool rootpd_crashed;\n};",
-     "\tbool rootpd_crashed;\n"
+# Insert before the closing brace of struct ath12k_ahb, whatever its last
+# member is in this tree.
+insert_struct_tail("ahb.h", "struct ath12k_ahb {",
      "\n"
      "\t/* Hybrid bus (QCN6432): MSI-based interrupts, windowed register\n"
      "\t * access through a QMI-provided BAR.\n"
@@ -521,8 +500,7 @@ edit("ahb.h",
      "\t * counted enable_irq()/disable_irq() as idempotent as the IE\n"
      "\t * register bits they stand in for.\n"
      "\t */\n"
-     "\tunsigned long ce_irq_on;\n"
-     "};")
+     "\tunsigned long ce_irq_on;\n")
 edit("ahb.h",
      "#define ATH12K_USERPD_ID_MASK\t\t\tGENMASK(9, 8)\n",
      "#define ATH12K_USERPD_ID_MASK\t\t\tGENMASK(9, 8)\n"

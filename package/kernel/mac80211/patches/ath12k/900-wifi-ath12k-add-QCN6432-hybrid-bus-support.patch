@@ -1,4 +1,4 @@
-From: fivefold3 <332818675+fivefold3.noreply.github.com>
+From: GL-BE3600 port <port@local>
 Subject: wifi: ath12k: add QCN6432 hybrid-bus (user PD 2) support
 
 QCN6432 is the 5 GHz companion radio of IPQ5332. It runs as user PD 2 on
@@ -13,8 +13,8 @@ legacy SMEM-507 user-PD boot info describe every user PD sharing the
 root PD.
 
 diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath12k/ahb.c
---- a/drivers/net/wireless/ath/ath12k/ahb.c
-+++ b/drivers/net/wireless/ath/ath12k/ahb.c
+--- a/drivers/net/wireless/ath/ath12k/ahb.c	2026-12-19 17:14:27.455677156 +0100
++++ b/drivers/net/wireless/ath/ath12k/ahb.c	2026-12-19 17:15:21.832088194 +0100
 @@ -13,6 +13,7 @@
  #include <linux/soc/qcom/mdt_loader.h>
  #include <linux/soc/qcom/smem.h>
@@ -23,7 +23,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  #include "ahb.h"
  #include "debug.h"
  #include "hif.h"
-@@ -226,7 +227,19 @@
+@@ -231,7 +232,19 @@
  
  static void ath12k_ahb_ce_irq_enable(struct ath12k_base *ab, u16 ce_id)
  {
@@ -43,7 +43,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	const struct ce_ie_addr *ce_ie_addr = ab->hw_params->ce_ie_addr;
  	u32 ie1_reg_addr, ie2_reg_addr, ie3_reg_addr;
  
-@@ -247,7 +260,14 @@
+@@ -252,7 +265,14 @@
  
  static void ath12k_ahb_ce_irq_disable(struct ath12k_base *ab, u16 ce_id)
  {
@@ -58,7 +58,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	const struct ce_ie_addr *ce_ie_addr = ab->hw_params->ce_ie_addr;
  	u32 ie1_reg_addr, ie2_reg_addr, ie3_reg_addr;
  
-@@ -295,10 +315,37 @@
+@@ -300,10 +320,37 @@
  	}
  }
  
@@ -96,7 +96,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	for (i = 0; i < ab->hw_params->ce_count; i++) {
  		if (ath12k_ce_get_attr_flags(ab, i) & CE_ATTR_DIS_INTR)
  			continue;
-@@ -310,6 +357,8 @@
+@@ -315,6 +362,8 @@
  {
  	int i;
  
@@ -105,7 +105,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	for (i = 0; i < ab->hw_params->ce_count; i++) {
  		if (ath12k_ce_get_attr_flags(ab, i) & CE_ATTR_DIS_INTR)
  			continue;
-@@ -377,23 +426,19 @@
+@@ -382,23 +431,19 @@
  	return 0;
  }
  
@@ -136,7 +136,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	if (ret)
  		return ret;
  
-@@ -403,57 +448,153 @@
+@@ -408,57 +453,153 @@
  
  	if (fw->size < sizeof(*ehdr)) {
  		ret = -EINVAL;
@@ -203,8 +203,16 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
 +	for (i = 0; i < count; i++) {
 +		of_property_read_u32_index(rproc_np, "boot-args", i, &val);
 +		buf[i] = val;
-+	}
-+
+ 	}
+ 
+-	boot_info.version = cpu_to_le16(ATH12K_USERPD_BOOT_INFO_VERSION);
+-	boot_info.data_len = cpu_to_le16(sizeof(boot_info.entry));
+-	boot_info.entry.header.type = ATH12K_USERPD_BOOT_INFO_TYPE;
+-	boot_info.entry.header.length = sizeof(boot_info.entry) -
+-					sizeof(boot_info.entry.header);
+-	boot_info.entry.pid = ab_ahb->userpd_id + 1;
+-	boot_info.entry.boot_addr = cpu_to_le32(ehdr->e_entry);
+-	boot_info.entry.data_size = cpu_to_le32(image_size);
 +	of_node_put(rproc_np);
 +	return count;
 +}
@@ -256,16 +264,8 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
 +			return ret;
 +		}
 +		n++;
- 	}
- 
--	boot_info.version = cpu_to_le16(ATH12K_USERPD_BOOT_INFO_VERSION);
--	boot_info.data_len = cpu_to_le16(sizeof(boot_info.entry));
--	boot_info.entry.header.type = ATH12K_USERPD_BOOT_INFO_TYPE;
--	boot_info.entry.header.length = sizeof(boot_info.entry) -
--					sizeof(boot_info.entry.header);
--	boot_info.entry.pid = ab_ahb->userpd_id + 1;
--	boot_info.entry.boot_addr = cpu_to_le32(ehdr->e_entry);
--	boot_info.entry.data_size = cpu_to_le32(image_size);
++	}
++
 +	if (!n)
 +		return -ENODEV;
 +
@@ -317,7 +317,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  }
  
  static int ath12k_ahb_power_up(struct ath12k_base *ab)
-@@ -635,6 +776,7 @@
+@@ -740,6 +881,7 @@
  
  static void ath12k_ahb_init_qmi_ce_config(struct ath12k_base *ab)
  {
@@ -325,7 +325,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	struct ath12k_qmi_ce_cfg *cfg = &ab->qmi.ce_cfg;
  
  	cfg->tgt_ce_len = ab->hw_params->target_ce_count;
-@@ -642,6 +784,12 @@
+@@ -747,6 +889,12 @@
  	cfg->svc_to_ce_map_len = ab->hw_params->svc_to_ce_map_len;
  	cfg->svc_to_ce_map = ab->hw_params->svc_to_ce_map;
  	ab->qmi.service_ins_id = ab->hw_params->qmi_service_ins_id;
@@ -338,7 +338,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  }
  
  static void ath12k_ahb_ce_tasklet(struct tasklet_struct *t)
-@@ -650,6 +798,13 @@
+@@ -755,6 +903,13 @@
  
  	ath12k_ce_per_engine_service(ce_pipe->ab, ce_pipe->pipe_num);
  
@@ -352,7 +352,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	ath12k_ahb_ce_irq_enable(ce_pipe->ab, ce_pipe->pipe_num);
  }
  
-@@ -781,11 +936,17 @@
+@@ -886,11 +1041,17 @@
  	return 0;
  }
  
@@ -370,7 +370,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	/* Configure CE irqs */
  	for (i = 0; i < ab->hw_params->ce_count; i++) {
  		struct ath12k_ce_pipe *ce_pipe = &ab->ce.ce_pipe[i];
-@@ -846,6 +1007,432 @@
+@@ -951,6 +1112,432 @@
  	return 0;
  }
  
@@ -803,7 +803,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  static const struct ath12k_hif_ops ath12k_ahb_hif_ops = {
  	.start = ath12k_ahb_start,
  	.stop = ath12k_ahb_stop,
-@@ -1135,6 +1722,10 @@
+@@ -1304,6 +1891,10 @@
  	struct resource *mem_res;
  	int ret;
  
@@ -814,7 +814,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	ab->mem = devm_platform_get_and_ioremap_resource(pdev, 0, &mem_res);
  	if (IS_ERR(ab->mem)) {
  		ret = dev_err_probe(&pdev->dev, PTR_ERR(ab->mem), "ioremap error\n");
-@@ -1196,6 +1787,15 @@
+@@ -1365,6 +1956,15 @@
  {
  	struct ath12k_ahb *ab_ahb = ath12k_ab_to_ahb(ab);
  
@@ -830,7 +830,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	if (ab->mem)
  		devm_iounmap(ab->dev, ab->mem);
  
-@@ -1278,6 +1878,9 @@
+@@ -1451,6 +2051,9 @@
  		goto err_core_free;
  	}
  
@@ -841,8 +841,8 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath
  	 * reservation from DT. If memory is reserved from DT for FW, ath12k driver
  	 * need not to allocate memory.
 diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.h b/drivers/net/wireless/ath/ath12k/ahb.h
---- a/drivers/net/wireless/ath/ath12k/ahb.h
-+++ b/drivers/net/wireless/ath/ath12k/ahb.h
+--- a/drivers/net/wireless/ath/ath12k/ahb.h	2026-12-19 17:14:27.397586460 +0100
++++ b/drivers/net/wireless/ath/ath12k/ahb.h	2026-12-19 17:15:21.831421014 +0100
 @@ -10,6 +10,7 @@
  #include <linux/remoteproc/qcom_rproc.h>
  #include <linux/platform_device.h>
@@ -851,7 +851,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.h b/drivers/net/wireless/ath/ath
  
  #define ATH12K_AHB_RECOVERY_TIMEOUT (3 * HZ)
  
-@@ -28,6 +29,7 @@
+@@ -30,6 +31,7 @@
  #define ATH12K_USERPD_READY_TIMEOUT		(10 * HZ)
  #define ATH12K_USERPD_STOP_TIMEOUT		(5 * HZ)
  #define ATH12K_USERPD_ID_MASK			GENMASK(9, 8)
@@ -859,10 +859,10 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.h b/drivers/net/wireless/ath/ath
  #define ATH12K_USERPD_FW_NAME_LEN		128
  
  enum ath12k_ahb_smp2p_msg_id {
-@@ -70,6 +72,23 @@
- 	const struct ath12k_ahb_device_family_ops *device_family_ops;
- 	bool scm_auth_enabled;
- 	bool rootpd_crashed;
+@@ -80,6 +82,23 @@
+ 	bool userpd_ready_acked;
+ 	bool userpd_stop_acked;
+ 	atomic_t userpd_crashed;
 +
 +	/* Hybrid bus (QCN6432): MSI-based interrupts, windowed register
 +	 * access through a QMI-provided BAR.
@@ -884,9 +884,9 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/ahb.h b/drivers/net/wireless/ath/ath
  
  struct ath12k_ahb_driver {
 diff -ruN a/drivers/net/wireless/ath/ath12k/core.h b/drivers/net/wireless/ath/ath12k/core.h
---- a/drivers/net/wireless/ath/ath12k/core.h
-+++ b/drivers/net/wireless/ath/ath12k/core.h
-@@ -159,6 +159,7 @@
+--- a/drivers/net/wireless/ath/ath12k/core.h	2026-12-19 17:14:27.448611840 +0100
++++ b/drivers/net/wireless/ath/ath12k/core.h	2026-12-19 17:15:21.830253920 +0100
+@@ -162,6 +162,7 @@
  	ATH12K_HW_IPQ5332_HW10,
  	ATH12K_HW_QCC2072_HW10,
  	ATH12K_HW_IPQ5424_HW10,
@@ -895,9 +895,9 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/core.h b/drivers/net/wireless/ath/at
  
  enum ath12k_firmware_mode {
 diff -ruN a/drivers/net/wireless/ath/ath12k/hif.h b/drivers/net/wireless/ath/ath12k/hif.h
---- a/drivers/net/wireless/ath/ath12k/hif.h
-+++ b/drivers/net/wireless/ath/ath12k/hif.h
-@@ -30,6 +30,7 @@
+--- a/drivers/net/wireless/ath/ath12k/hif.h	2026-12-19 17:14:27.442428511 +0100
++++ b/drivers/net/wireless/ath/ath12k/hif.h	2026-12-19 17:15:21.830343699 +0100
+@@ -31,6 +31,7 @@
  	void (*ce_irq_enable)(struct ath12k_base *ab);
  	void (*ce_irq_disable)(struct ath12k_base *ab);
  	void (*get_ce_msi_idx)(struct ath12k_base *ab, u32 ce_id, u32 *msi_idx);
@@ -905,7 +905,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/hif.h b/drivers/net/wireless/ath/ath
  	int (*panic_handler)(struct ath12k_base *ab);
  	void (*coredump_download)(struct ath12k_base *ab);
  };
-@@ -162,4 +163,10 @@
+@@ -170,4 +171,10 @@
  	if (ab->hif.ops->coredump_download)
  		ab->hif.ops->coredump_download(ab);
  }
@@ -917,9 +917,9 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/hif.h b/drivers/net/wireless/ath/ath
 +
  #endif /* ATH12K_HIF_H */
 diff -ruN a/drivers/net/wireless/ath/ath12k/hw.h b/drivers/net/wireless/ath/ath12k/hw.h
---- a/drivers/net/wireless/ath/ath12k/hw.h
-+++ b/drivers/net/wireless/ath/ath12k/hw.h
-@@ -97,6 +97,7 @@
+--- a/drivers/net/wireless/ath/ath12k/hw.h	2026-12-19 17:14:27.391347475 +0100
++++ b/drivers/net/wireless/ath/ath12k/hw.h	2026-12-19 17:15:21.830301139 +0100
+@@ -101,6 +101,7 @@
  
  #define ATH12K_PCIE_MAX_PAYLOAD_SIZE	128
  #define ATH12K_IPQ5332_USERPD_ID	1
@@ -928,8 +928,8 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/hw.h b/drivers/net/wireless/ath/ath1
  enum ath12k_hw_rate_cck {
  	ATH12K_HW_RATE_CCK_LP_11M = 0,
 diff -ruN a/drivers/net/wireless/ath/ath12k/qmi.c b/drivers/net/wireless/ath/ath12k/qmi.c
---- a/drivers/net/wireless/ath/ath12k/qmi.c
-+++ b/drivers/net/wireless/ath/ath12k/qmi.c
+--- a/drivers/net/wireless/ath/ath12k/qmi.c	2026-12-19 17:15:11.639309120 +0100
++++ b/drivers/net/wireless/ath/ath12k/qmi.c	2026-12-19 17:15:21.831058139 +0100
 @@ -9,6 +9,7 @@
  #include "qmi.h"
  #include "core.h"
@@ -938,7 +938,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/qmi.c b/drivers/net/wireless/ath/ath
  #include <linux/of.h>
  #include <linux/firmware.h>
  #include <linux/of_address.h>
-@@ -2572,6 +2573,14 @@
+@@ -2733,6 +2734,14 @@
  							      &ab->qmi.target_mem[i],
  							      mlo_idx);
  			mlo_idx++;
@@ -953,51 +953,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/qmi.c b/drivers/net/wireless/ath/ath
  		} else {
  			if (test_bit(ATH12K_FLAG_FIXED_MEM_REGION, &ab->dev_flags) &&
  			    ab->qmi.target_mem[i].v.ioaddr) {
-@@ -2962,7 +2971,9 @@
- 	for (i = 0, idx = 0, mlo_idx = 0; i < ab->qmi.mem_seg_count; i++) {
- 		switch (ab->qmi.target_mem[i].type) {
- 		case HOST_DDR_REGION_TYPE:
--			rmem = ath12k_core_get_reserved_mem(ab, 0);
-+			rmem = ath12k_core_get_rmem_by_name(ab, "host-ddr-mem");
-+			if (!rmem)
-+				rmem = ath12k_core_get_reserved_mem(ab, 0);
- 			if (!rmem) {
- 				ret = -ENODEV;
- 				goto out;
-@@ -2992,16 +3003,24 @@
- 			idx++;
- 			break;
- 		case BDF_MEM_REGION_TYPE:
--			rmem = ath12k_core_get_reserved_mem(ab, 0);
--			if (!rmem) {
--				ret = -ENODEV;
--				goto out;
-+			/* Board data sits at the start of the PD's host-DDR block
-+			 * when one is named, else at an offset into region 0.
-+			 */
-+			rmem = ath12k_core_get_rmem_by_name(ab, "host-ddr-mem");
-+			if (rmem) {
-+				bdf_addr_offset = 0;
-+			} else {
-+				rmem = ath12k_core_get_reserved_mem(ab, 0);
-+				if (!rmem) {
-+					ret = -ENODEV;
-+					goto out;
-+				}
-+				bdf_addr_offset = ab->hw_params->bdf_addr_offset;
- 			}
- 
--			if (of_property_read_u32(ab->dev->of_node,
--						 "qcom,bdf-address-offset",
--						 &bdf_addr_offset))
--				bdf_addr_offset = ab->hw_params->bdf_addr_offset;
-+			of_property_read_u32(ab->dev->of_node,
-+					     "qcom,bdf-address-offset",
-+					     &bdf_addr_offset);
- 
- 			if (bdf_addr_offset >= rmem->size) {
- 				ath12k_err(ab,
-@@ -3133,6 +3152,24 @@
+@@ -3310,6 +3319,24 @@
  			ab->qmi.target_mem[idx].type = ab->qmi.target_mem[i].type;
  			idx++;
  			break;
@@ -1022,7 +978,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/qmi.c b/drivers/net/wireless/ath/ath
  		default:
  			ath12k_warn(ab, "qmi ignore invalid mem req type %u\n",
  				    ab->qmi.target_mem[i].type);
-@@ -4080,6 +4117,140 @@
+@@ -4264,6 +4291,140 @@
  	return ret;
  }
  
@@ -1163,7 +1119,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/qmi.c b/drivers/net/wireless/ath/ath
  /* clang stack usage explodes if this is inlined */
  static noinline_for_stack
  int ath12k_qmi_event_load_bdf(struct ath12k_qmi *qmi)
-@@ -4094,6 +4265,12 @@
+@@ -4278,6 +4439,12 @@
  		return ret;
  	}
  
@@ -1177,8 +1133,8 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/qmi.c b/drivers/net/wireless/ath/ath
  	if (ret < 0) {
  		ath12k_warn(ab, "qmi failed to load regdb file:%d\n", ret);
 diff -ruN a/drivers/net/wireless/ath/ath12k/qmi.h b/drivers/net/wireless/ath/ath12k/qmi.h
---- a/drivers/net/wireless/ath/ath12k/qmi.h
-+++ b/drivers/net/wireless/ath/ath12k/qmi.h
+--- a/drivers/net/wireless/ath/ath12k/qmi.h	2026-12-19 17:14:27.376421963 +0100
++++ b/drivers/net/wireless/ath/ath12k/qmi.h	2026-12-19 17:15:21.830411227 +0100
 @@ -21,6 +21,7 @@
  
  #define ATH12K_QMI_WLFW_SERVICE_INS_ID_V01_QCN9274	0x07
@@ -1187,15 +1143,15 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/qmi.h b/drivers/net/wireless/ath/ath
  #define ATH12K_QMI_WLANFW_MAX_TIMESTAMP_LEN_V01	32
  #define ATH12K_QMI_RESP_LEN_MAX			8192
  #define ATH12K_QMI_WLANFW_MAX_NUM_MEM_SEG_V01	52
-@@ -178,6 +179,7 @@
+@@ -181,6 +182,7 @@
  	CALDB_MEM_REGION_TYPE = 0x4,
  	MLO_GLOBAL_MEM_REGION_TYPE = 0x8,
  	PAGEABLE_MEM_REGION_TYPE = 0x9,
 +	AFC_MEM_REGION_TYPE = 0xa,
+ 	AFC_REGION_TYPE = 0xa,
  	LPASS_SHARED_V01_REGION_TYPE = 0xb,
  };
- 
-@@ -647,4 +649,26 @@
+@@ -662,4 +664,26 @@
  void ath12k_qmi_trigger_host_cap(struct ath12k_base *ab);
  void ath12k_qmi_reset_mlo_mem(struct ath12k_hw_group *ag);
  
@@ -1223,8 +1179,8 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/qmi.h b/drivers/net/wireless/ath/ath
 +
  #endif
 diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/ahb.c b/drivers/net/wireless/ath/ath12k/wifi7/ahb.c
---- a/drivers/net/wireless/ath/ath12k/wifi7/ahb.c
-+++ b/drivers/net/wireless/ath/ath12k/wifi7/ahb.c
+--- a/drivers/net/wireless/ath/ath12k/wifi7/ahb.c	2026-08-21 11:19:51.000000000 +0200
++++ b/drivers/net/wireless/ath/ath12k/wifi7/ahb.c	2026-12-19 17:15:21.831376029 +0100
 @@ -19,6 +19,9 @@
  	{ .compatible = "qcom,ipq5332-wifi",
  	  .data = (void *)ATH12K_HW_IPQ5332_HW10,
@@ -1252,8 +1208,8 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/ahb.c b/drivers/net/wireless/a
  		ab_ahb->userpd_id = ATH12K_IPQ5332_USERPD_ID;
  		ab_ahb->scm_auth_enabled = false;
 diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/hal.c b/drivers/net/wireless/ath/ath12k/wifi7/hal.c
---- a/drivers/net/wireless/ath/ath12k/wifi7/hal.c
-+++ b/drivers/net/wireless/ath/ath12k/wifi7/hal.c
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hal.c	2026-08-21 11:19:51.000000000 +0200
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hal.c	2026-12-19 17:15:21.831118202 +0100
 @@ -50,6 +50,13 @@
  		.hal_params = &ath12k_hw_hal_params_wcn7850,
  		.hw_regs = &qcc2072_regs,
@@ -1269,8 +1225,8 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/hal.c b/drivers/net/wireless/a
  		.hal_ops = &hal_qcn9274_ops,
  		.hal_desc_sz = sizeof(struct hal_rx_desc_qcn9274_compact),
 diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.c b/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.c
---- a/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.c
-+++ b/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.c
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.c	2026-12-19 17:14:27.232003206 +0100
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.c	2026-12-19 17:15:21.831189457 +0100
 @@ -484,6 +484,95 @@
  		HAL_IPQ5332_CE_WFSS_REG_BASE,
  };
@@ -1368,8 +1324,8 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.c b/drivers/net/wi
  	/* SW2TCL(x) R0 ring configuration address */
  	.tcl1_ring_id = 0x00000918,
 diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.h b/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.h
---- a/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.h
-+++ b/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.h
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.h	2026-08-21 11:19:51.000000000 +0200
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.h	2026-12-19 17:15:21.831139372 +0100
 @@ -17,6 +17,7 @@
  extern const struct ath12k_hw_regs qcn9274_v1_regs;
  extern const struct ath12k_hw_regs qcn9274_v2_regs;
@@ -1379,9 +1335,9 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/hal_qcn9274.h b/drivers/net/wi
  extern const struct ath12k_hal_tcl_to_wbm_rbm_map
  ath12k_hal_tcl_to_wbm_rbm_map_qcn9274[DP_TCL_NUM_RING_MAX];
 diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/hw.c b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
---- a/drivers/net/wireless/ath/ath12k/wifi7/hw.c
-+++ b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
-@@ -252,6 +252,54 @@
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hw.c	2026-12-19 17:14:27.454548273 +0100
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hw.c	2026-12-19 17:15:21.831339149 +0100
+@@ -255,6 +255,54 @@
  	},
  };
  
@@ -1436,14 +1392,17 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/hw.c b/drivers/net/wireless/at
  static const struct ath12k_hw_ring_mask ath12k_wifi7_hw_ring_mask_ipq5332 = {
  	.tx  = {
  		ATH12K_TX_RING_MASK_0,
-@@ -694,6 +742,87 @@
+@@ -710,6 +758,91 @@
  
+ 		.is_plink_preferable = false,
  		.dp_primary_link_only = true,
- 		.client = {
++		.client = {
 +			.max_client_single = 256,
 +			.max_client_dbs = 128,
 +			.max_client_dbs_sbs = 128,
 +		},
++
++		.host_alloc_ml_id = true,
 +	},
 +	{
 +		.name = "qcn6432 hw1.0",
@@ -1482,6 +1441,7 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/hw.c b/drivers/net/wireless/at
 +				   BIT(NL80211_IFTYPE_MESH_POINT) |
 +				   BIT(NL80211_IFTYPE_AP_VLAN),
 +		.supports_monitor = true,
++		.supports_cong_ctrl_max_msdus = true,
 +
 +		.idle_ps = false,
 +		.download_calib = true,
@@ -1519,8 +1479,8 @@ diff -ruN a/drivers/net/wireless/ath/ath12k/wifi7/hw.c b/drivers/net/wireless/at
 +		.ce_remap = NULL,
 +		.bdf_addr_offset = 0,
 +
++		.is_plink_preferable = false,
 +		.dp_primary_link_only = true,
-+		.client = {
+ 		.client = {
  			.max_client_single = 256,
  			.max_client_dbs = 128,
- 			.max_client_dbs_sbs = 128,
