@@ -9,6 +9,9 @@
 #                see sites/README.md
 #   -o OUT       output directory (default: ./out)
 #   -j JOBS      parallel make jobs (default: nproc)
+#   -V VERSION   firmware version (default: today's date, YYYYMMDD); shown in
+#                /etc/openwrt_release, the banner and LuCI, and in the image
+#                file names
 #   -n           native build: no container (host needs the build deps)
 #   -c           only resolve the configuration (feeds + .config), no build
 #   -m           open make menuconfig on the resolved configuration and save
@@ -16,22 +19,23 @@
 #   -h           help
 #
 # By default the build runs in a container (podman, else docker) built from
-# scripts/gl-be3600/Containerfile. Images land in OUT/<name>-<date>/ with
+# scripts/gl-be3600/Containerfile. Images land in OUT/<name>-<version>/ with
 # sha256sums, the manifest and the resolved configuration.
 set -euo pipefail
 
 TOP=$(cd "$(dirname "$0")/../.." && pwd)
-PROFILE=be3600 SITE="" OUT="$TOP/out" JOBS=$(nproc) NATIVE=0 CONFIG_ONLY=0 MENU=0
+PROFILE=be3600 SITE="" OUT="$TOP/out" JOBS=$(nproc) NATIVE=0 CONFIG_ONLY=0 MENU=0 VERSION=$(date +%Y%m%d)
 
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-while getopts "p:s:o:j:ncmh" o; do
+usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "p:s:o:j:V:ncmh" o; do
 	case $o in
-	p) PROFILE=$OPTARG ;; s) SITE=$OPTARG ;; o) OUT=$OPTARG ;; j) JOBS=$OPTARG ;;
+	p) PROFILE=$OPTARG ;; s) SITE=$OPTARG ;; o) OUT=$OPTARG ;; j) JOBS=$OPTARG ;; V) VERSION=$OPTARG ;;
 	n) NATIVE=1 ;; c) CONFIG_ONLY=1 ;; m) MENU=1 CONFIG_ONLY=1 ;; h) usage ;; *) usage 1 ;;
 	esac
 done
 
 die() { echo "build.sh: $*" >&2; exit 1; }
+[[ "$VERSION" =~ ^[0-9A-Za-z][0-9A-Za-z.+~]*$ ]] || die "bad version '$VERSION' (letters, digits and . + ~)"
 [ -f "$TOP/configs/$PROFILE.config" ] || die "no profile configs/$PROFILE.config ($(cd "$TOP/configs" && ls *.config | sed 's/\.config$//' | tr '\n' ' '))"
 if [ -n "$SITE" ]; then
 	[ ! -d "$SITE" ] && [ -d "$TOP/sites/$SITE" ] && SITE="$TOP/sites/$SITE"
@@ -60,7 +64,7 @@ if [ "$NATIVE" = 0 ]; then
 	"" | "$TOP"/*) ;;
 	*) mounts+=(-v "$gitdir:$gitdir:ro" --security-opt label=disable) ;;
 	esac
-	args=(-p "$PROFILE" -o /out -j "$JOBS" -n)
+	args=(-p "$PROFILE" -o /out -j "$JOBS" -V "$VERSION" -n)
 	site_mode=ro; tty=()
 	[ "$MENU" = 1 ] && { site_mode=rw; tty=(-it); args+=(-m); }
 	[ -n "$SITE" ] && { mounts+=(-v "$SITE:/site:$site_mode,Z"); args+=(-s /site); }
@@ -84,9 +88,19 @@ fi
 ./scripts/feeds update -a >/tmp/feeds-update.log 2>&1 || { tail -20 /tmp/feeds-update.log; die "feeds update failed"; }
 ./scripts/feeds install -a >/tmp/feeds-install.log 2>&1 || { tail -20 /tmp/feeds-install.log; die "feeds install failed"; }
 
-echo "== configuration ($NAME)"
+echo "== configuration ($NAME $VERSION)"
 cp "configs/$PROFILE.config" .config
 [ -n "$SITE" ] && [ -f "$SITE/packages.config" ] && cat "$SITE/packages.config" >> .config
+# Version: VERSION_NUMBER replaces SNAPSHOT in the image and leads the file
+# names (openwrt-VERSION-NAME-...); the revision stays as the version code
+# but out of the file names. The package repository is unchanged.
+cat >> .config <<EOF
+CONFIG_IMAGEOPT=y
+CONFIG_VERSIONOPT=y
+CONFIG_VERSION_NUMBER="$VERSION"
+CONFIG_VERSION_FILENAMES=y
+# CONFIG_VERSION_CODE_FILENAMES is not set
+EOF
 make defconfig >/dev/null
 # make defconfig silently drops what it cannot satisfy: fail loudly instead.
 # Packages the site switches off ("# CONFIG_PACKAGE_x is not set") are meant
@@ -138,10 +152,11 @@ echo "== build (log: build.log)"
 make -j"$JOBS" EXTRA_IMAGE_NAME="$NAME" SITE_FILES="$SITE_FILES" >build.log 2>&1 ||
 	{ grep -nE "ERROR|Error [0-9]" build.log | tail -15; die "build failed, see build.log (or rerun with -j1 V=s)"; }
 
-dest="$OUT/$NAME-$(date +%Y%m%d)"
+dest="$OUT/$NAME-$VERSION"
 mkdir -p "$dest"
 bin=bin/targets/qualcommbe/ipq53xx
-cp "$bin"/openwrt-"$NAME"-*-squashfs-factory.bin "$bin"/openwrt-"$NAME"-*-squashfs-sysupgrade.bin "$bin"/openwrt-"$NAME"-*.manifest "$dest/"
+img="$bin/openwrt-$(echo "$VERSION-$NAME" | tr 'A-Z_' 'a-z-')-qualcommbe-ipq53xx"
+cp "$img"-*-squashfs-factory.bin "$img"-*-squashfs-sysupgrade.bin "$img".manifest "$dest/"
 ./scripts/diffconfig.sh > "$dest/$NAME.diffconfig"
 (cd "$dest" && sha256sum ./*.bin ./*.manifest | sed 's| \./| |' > sha256sums)
 echo "== done: $dest"

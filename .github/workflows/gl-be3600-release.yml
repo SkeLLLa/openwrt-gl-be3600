@@ -1,11 +1,17 @@
 # Build GL-BE3600 images with scripts/gl-be3600/build.sh and publish them as a
 # GitHub release.
 #
-#   - push a tag be3600-v*            -> builds the default profiles, release
-#                                        named after the tag
-#   - Actions -> "GL-BE3600 release"  -> pick profiles / site; the tag is
-#     -> Run workflow                    <profile>-YYYY.MM.DD-<sha8> (or
-#                                        be3600-YYYY.MM.DD-<sha8> for several)
+# Images carry a date version, YYYYMMDD (build.sh -V): in /etc/openwrt_release,
+# the banner, LuCI and the file names.
+#
+#   - push a tag be3600-YYYYMMDD      -> builds the default profiles with that
+#                                        version, release named after the tag
+#   - Actions -> "GL-BE3600 release"  -> pick profiles / site / version
+#     -> Run workflow                    (default: today, UTC); the tag is
+#                                        be3600[-SITE]-VERSION, or
+#                                        PROFILE[-SITE]-VERSION for one profile.
+#                                        A second run on the same day without
+#                                        a version gets VERSION.2, .3, ...
 #
 # Cost: only standard GitHub-hosted runners (ubuntu-24.04), which are free with
 # no minute limit for public repositories. Every job is skipped when the
@@ -17,7 +23,7 @@ name: GL-BE3600 release
 on:
   push:
     tags:
-      - "be3600-v*"
+      - "be3600-[0-9]*"
   workflow_dispatch:
     inputs:
       profiles:
@@ -26,6 +32,10 @@ on:
         type: string
       site:
         description: "Site under sites/ (empty for none)"
+        default: ""
+        type: string
+      version:
+        description: "Version (empty for today, YYYYMMDD)"
         default: ""
         type: string
       prerelease:
@@ -50,25 +60,35 @@ jobs:
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
       tag: ${{ steps.m.outputs.tag }}
+      version: ${{ steps.m.outputs.version }}
     steps:
       - id: m
         env:
           PROFILES: ${{ inputs.profiles }}
           SITE: ${{ inputs.site }}
+          VERSION: ${{ inputs.version }}
         run: |
           profiles=${PROFILES:-$DEFAULT_PROFILES}
           matrix=$(printf '%s\n' $profiles | jq -R . | jq -sc .)
           [ "$matrix" != "[]" ] || { echo "no profiles given" >&2; exit 1; }
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            tag=$GITHUB_REF_NAME
+            tag=$GITHUB_REF_NAME version=${GITHUB_REF_NAME#be3600-}
           else
             set -- $profiles
             name=$([ $# = 1 ] && echo "$1" || echo be3600)${SITE:+-$SITE}
-            tag="$name-$(date -u +%Y.%m.%d)-${GITHUB_SHA::8}"
+            version=${VERSION:-$(date -u +%Y%m%d)} tag=$name-$version
+            # same-day rebuilds: VERSION.2, .3, ... (an explicit version must be new)
+            tags=$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" | sed 's|.*refs/tags/||')
+            base=$version n=1
+            while grep -qxF "$tag" <<<"$tags"; do
+              [ -z "$VERSION" ] || { echo "tag $tag already exists" >&2; exit 1; }
+              n=$((n + 1)) version=$base.$n tag=$name-$version
+            done
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "profiles: $matrix, tag: $tag"
+          [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z.+~]*$ ]] || { echo "bad version '$version'" >&2; exit 1; }
+          { echo "tag=$tag"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
+          echo "profiles: $matrix, version: $version, tag: $tag"
 
   build:
     needs: setup
@@ -116,7 +136,8 @@ jobs:
         env:
           PROFILE: ${{ matrix.profile }}
           SITE: ${{ inputs.site }}
-        run: scripts/gl-be3600/build.sh -n -p "$PROFILE" ${SITE:+-s "$SITE"} -o out
+          VERSION: ${{ needs.setup.outputs.version }}
+        run: scripts/gl-be3600/build.sh -n -p "$PROFILE" ${SITE:+-s "$SITE"} -V "$VERSION" -o out
 
       - name: Build log on failure
         if: failure()
@@ -164,7 +185,7 @@ jobs:
         with:
           tag_name: ${{ needs.setup.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: GL-BE3600 ${{ needs.setup.outputs.tag }}
+          name: GL-BE3600 ${{ needs.setup.outputs.version }}${{ inputs.site && format(' ({0})', inputs.site) || '' }}
           prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
           generate_release_notes: true
           files: release/*

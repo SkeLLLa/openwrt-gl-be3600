@@ -112,7 +112,9 @@ cd openwrt-gl-be3600
 scripts/gl-be3600/build.sh                      # plain OpenWrt image (profile be3600)
 ```
 
-The images land in `out/be3600-<date>/`:
+The images land in `out/be3600-<version>/`, where the version is the build
+date (`YYYYMMDD`, or `-V` to set another); it is also in the file names,
+`/etc/openwrt_release`, the banner and LuCI:
 
 | File | Use |
 |---|---|
@@ -160,7 +162,7 @@ By hand:
    scripts/gl-be3600/build.sh -p be3600-router -s home
    ```
 
-   Images land in `out/be3600-router-<SITE_NAME>-<date>/`.
+   Images land in `out/be3600-router-<SITE_NAME>-<version>/`.
 
 `build.sh` updates and installs the feeds, resolves the profile plus the
 site's packages and **fails if `make defconfig` dropped a requested package**
@@ -227,9 +229,10 @@ make -j$(nproc)
 
 [`.github/workflows/gl-be3600-release.yml`](.github/workflows/gl-be3600-release.yml)
 builds with `build.sh -n` on a standard GitHub-hosted runner and publishes the
-images as a release. Pushing a `be3600-v*` tag builds `be3600` and
-`be3600-full`; **Actions → GL-BE3600 release → Run workflow** takes any
-profiles and an optional site from `sites/`. Standard runners are free for
+images as a release. Pushing a `be3600-YYYYMMDD` tag builds `be3600` and
+`be3600-full` with that version; **Actions → GL-BE3600 release → Run
+workflow** takes any profiles, an optional site from `sites/` and a version
+(default: today; a second run the same day gets `YYYYMMDD.2`). Standard runners are free for
 public repositories, and the jobs skip themselves if the repository is
 private, so a fork can run it at no cost. A build takes a few hours.
 
