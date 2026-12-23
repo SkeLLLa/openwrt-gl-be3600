@@ -1,6 +1,6 @@
 # GL-BE3600 changelog
 
-## be3600-next
+## be3600-20261223.2
 
 Upstream: [perceival/openwrt-flint3@39aac304af](https://github.com/perceival/openwrt-flint3/commit/39aac304af38865f987b2a0aea1805c75ebcd03a).
 
