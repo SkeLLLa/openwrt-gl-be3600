@@ -138,8 +138,11 @@ jobs:
   release:
     needs: check
     if: ${{ !github.event.repository.private && needs.check.outputs.release != '' }}
+    # everything the called workflow's jobs ask for: a called workflow cannot
+    # get more than this, and asking for more fails the whole run at startup
     permissions:
       contents: write
+      actions: write # build job: delete the previous cache entries
     uses: ./.github/workflows/gl-be3600-release.yml
     with:
       version: ${{ needs.check.outputs.release }}
