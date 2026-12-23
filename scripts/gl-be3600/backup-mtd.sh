@@ -15,12 +15,13 @@
 # 0:ART holds this unit's radio calibration, MAC addresses and region and
 # exists nowhere else; 0:QSEE and the other boot partitions are what a NAND
 # programmer needs to unbrick the router. Keep the backup somewhere safe.
-# scripts/gl-be3600/flash.sh takes one automatically when it finds none.
+# scripts/gl-be3600/flash.sh takes one automatically when it finds none;
+# scripts/gl-be3600/restore-mtd.sh puts partitions back from it.
 set -euo pipefail
 
 TOP=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=""
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 while getopts "o:h" o; do
 	case $o in o) OUT=$OPTARG ;; h) usage ;; *) usage 1 ;; esac
 done

@@ -294,7 +294,8 @@ writes `backup/gl-be3600-<ART hash>-<date>/` with `mtd<N>_<name>.bin`,
 
 `flash.sh` checks for a backup of the router it is about to flash (matched by
 its `0:ART`) and runs `backup-mtd.sh` first when there is none; `-B` skips
-that, for a backup kept elsewhere.
+that, for a backup kept elsewhere. To put partitions back from it, see
+[Restoring partitions from the backup](#restoring-partitions-from-the-backup).
 
 ### 2. From the stock GL.iNet firmware
 
@@ -346,6 +347,27 @@ Works whatever is installed. Power off, hold reset, apply power and keep
 holding until the recovery mode starts. Set the PC to 192.168.1.2/24, browse
 to http://192.168.1.1, upload `…-squashfs-factory.bin` or a stock `.bin`, and
 wait about three minutes.
+
+### Restoring partitions from the backup
+
+When a boot partition (`0:QSEE`, `0:SBL1`, …) was overwritten but the router
+**still runs**, do not reboot: put it back from the NAND backup first.
+
+```sh
+scripts/gl-be3600/restore-mtd.sh 192.168.1.1 backup/gl-be3600-<…>/          # compare only: lists what differs
+scripts/gl-be3600/restore-mtd.sh 192.168.1.1 backup/gl-be3600-<…>/ 0:QSEE   # restore it
+```
+
+Without a partition it only compares and writes nothing. To restore, it
+checks the backup against its `SHA256SUMS`, that the partition table matches,
+and that the backup is this router's (by `0:ART`; `-f` overrides this, for
+restoring a damaged `0:ART` itself). It skips partitions that already match,
+asks for confirmation, writes each one with `mtd write` and reads it back.
+Reboot only after every partition reads back as ok: a power cut during a
+write leaves the router unbootable. The rootfs (UBI) partition is refused
+because the router runs from it; use sysupgrade or the U-Boot recovery above
+for that. OpenWrt marks `0:art` read-only, so restore that one from the stock
+firmware. A router that no longer boots needs a NAND programmer.
 
 ### First boot
 
