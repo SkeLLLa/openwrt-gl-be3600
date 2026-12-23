@@ -44,7 +44,18 @@ done
 if [ "$REBASE" = 1 ]; then
 	[ "$cur" = be3600 ] || die "check out be3600 to rebase it"
 	git diff --quiet && git diff --cached --quiet || die "the tree has uncommitted changes"
-	git rebase master || die "rebase stopped on a conflict: resolve, git rebase --continue, then rerun"
+	# The port removes upstream's CI workflows; when upstream edits one, the
+	# rebase stops on a modify/delete conflict: keep it removed and go on.
+	ok=0
+	git rebase master && ok=1
+	while [ "$ok" = 0 ]; do
+		c=$(git diff --name-only --diff-filter=U)
+		[ -n "$c" ] && ! grep -qv '^\.github/workflows/' <<<"$c" && ! grep -q 'gl-be3600' <<<"$c" ||
+			die "rebase stopped on a conflict: resolve, git rebase --continue, then rerun"
+		echo "keeping upstream workflows removed: $(echo $c)"
+		git rm -q --ignore-unmatch -- $c
+		GIT_EDITOR=true git rebase --continue && ok=1
+	done
 	echo "be3600: rebased onto master ($(git rev-list --count master..be3600) commits on top)"
 fi
 
