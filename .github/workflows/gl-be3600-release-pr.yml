@@ -1,12 +1,16 @@
 # Release PR for the GL-BE3600 port, in the style of release-please:
 #
-#   - every push to be3600 refreshes one open PR, "release: be3600-YYYYMMDD",
+#   - every push to be3600 refreshes one open PR, "release: be3600-next",
 #     from the branch release/be3600: be3600 plus a commit that adds the
-#     release's entry to CHANGELOG.md (scripts/gl-be3600/release-notes.sh).
+#     entry "## be3600-next" to CHANGELOG.md (scripts/gl-be3600/release-notes.sh).
 #     With nothing new since the last release the PR is closed.
-#   - merging it (any merge method) builds the images with that version and
-#     publishes the release be3600-YYYYMMDD, notes taken from CHANGELOG.md
-#     (gl-be3600-release.yml).
+#   - merging it (any merge method) dates the release by the merge:
+#     version YYYYMMDD (UTC; .2, .3, ... when that day is already released).
+#     A bot commit "release: be3600-YYYYMMDD" on be3600 renames the entry to
+#     that version, and gl-be3600-release.yml builds that commit and publishes
+#     the release be3600-YYYYMMDD with the entry as its notes. (Pushes made
+#     with the workflow token start no workflows, so this commit does not
+#     refresh the release PR.)
 #
 # Needs "Allow GitHub Actions to create and approve pull requests" in the
 # repository's Actions settings. Same cost rules as gl-be3600-release.yml:
@@ -40,20 +44,19 @@ jobs:
       - id: c
         name: Is this the merge of a release PR?
         run: |
-          # squash/rebase merge: HEAD is the release commit; merge commit: HEAD^2
+          # squash/rebase merge: HEAD is the release commit; merge commit: HEAD^2.
+          # A pending release also still has "## be3600-next" in CHANGELOG.md: an
+          # old release commit carried along by a rebase has its dated entry.
           release=""
           for rev in HEAD HEAD^2; do
             s=$(git log -1 --format=%s "$rev" 2>/dev/null) || continue
-            if [[ "$s" =~ ^release:\ be3600-([0-9][0-9A-Za-z.+~]*) ]]; then
-              release=${BASH_REMATCH[1]}; break
+            if [[ "$s" == "release: be3600-next"* ]] &&
+              grep -qxF "## be3600-next" < <(git show HEAD:CHANGELOG.md 2>/dev/null); then
+              release=1; break
             fi
           done
-          # an old release commit carried along by a rebase is not a new release
-          if [ -n "$release" ] && git ls-remote --exit-code --tags origin "refs/tags/be3600-$release" >/dev/null; then
-            echo "be3600-$release is already released"; release=""
-          fi
           echo "release=$release" >> "$GITHUB_OUTPUT"
-          echo "release: ${release:-none}"
+          echo "release: ${release:-no}"
 
   release-pr:
     needs: check
@@ -77,29 +80,22 @@ jobs:
         id: notes
         run: |
           git fetch -q "$UPSTREAM_URL" "$UPSTREAM_BRANCH:refs/remotes/upstream/$UPSTREAM_BRANCH"
-          version=$(date -u +%Y%m%d) base=$version n=1
-          # taken: released, or merged and still building (already in CHANGELOG.md)
-          while git rev-parse -q --verify "refs/tags/be3600-$version" >/dev/null ||
-            grep -qxF "## be3600-$version" CHANGELOG.md 2>/dev/null; do
-            n=$((n + 1)) version=$base.$n
-          done
+          # the version is the merge date, set when the PR is merged
           rc=0
-          scripts/gl-be3600/release-notes.sh -u "upstream/$UPSTREAM_BRANCH" "$version" > "$RUNNER_TEMP/entry.md" || rc=$?
+          scripts/gl-be3600/release-notes.sh -u "upstream/$UPSTREAM_BRANCH" next > "$RUNNER_TEMP/entry.md" || rc=$?
           case $rc in
           0) echo "changes=1" >> "$GITHUB_OUTPUT" ;;
           3) echo "changes=0" >> "$GITHUB_OUTPUT"; echo "nothing to release"; exit 0 ;;
           *) exit "$rc" ;;
           esac
-          echo "version=$version" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/entry.md"
 
       - name: Update the release branch and PR
         if: steps.notes.outputs.changes == '1'
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.notes.outputs.version }}
         run: |
-          title="release: be3600-$VERSION"
+          title="release: be3600-next"
           {
             echo "# GL-BE3600 changelog"
             echo
@@ -114,9 +110,9 @@ jobs:
           git commit -q -m "$title"
           git push -q -f origin "$RELEASE_BRANCH"
           {
-            echo "Merging this PR builds the images as version **$VERSION** and"
-            echo "publishes the release \`be3600-$VERSION\`. It is refreshed on every push"
-            echo "to \`be3600\`; any merge method works."
+            echo "Merging this PR publishes a release versioned by the **merge date**:"
+            echo "\`be3600-YYYYMMDD\` (UTC; \`.2\`, \`.3\`, ... when that day already has a"
+            echo "release). It is refreshed on every push to \`be3600\`; any merge method works."
             echo
             sed '1,2d' "$RUNNER_TEMP/entry.md"
           } > "$RUNNER_TEMP/body.md"
@@ -135,9 +131,48 @@ jobs:
           pr=$(gh pr list --head "$RELEASE_BRANCH" --base be3600 --state open --json number --jq '.[0].number // empty')
           [ -z "$pr" ] || gh pr close "$pr" --delete-branch --comment "Nothing new since the last release."
 
-  release:
+  stamp:
     needs: check
     if: ${{ !github.event.repository.private && needs.check.outputs.release != '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.s.outputs.version }}
+      sha: ${{ steps.s.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          fetch-tags: true
+      - id: s
+        name: Date the release by the merge
+        run: |
+          # the merge's committer date, in UTC (not when the job happens to run)
+          base=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d HEAD)
+          git fetch -q --tags origin
+          version=$base n=1
+          while git rev-parse -q --verify "refs/tags/be3600-$version" >/dev/null ||
+            grep -qxF "## be3600-$version" CHANGELOG.md; do
+            n=$((n + 1)) version=$base.$n
+          done
+          sed -i "0,/^## be3600-next\$/s//## be3600-$version/" CHANGELOG.md
+          grep -qxF "## be3600-$version" CHANGELOG.md || { echo "no be3600-next entry in CHANGELOG.md" >&2; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -am "release: be3600-$version"
+          # be3600 may have moved since the merge: put the commit on top, once
+          if ! git push -q origin HEAD:be3600; then
+            git fetch -q origin be3600
+            git rebase -q FETCH_HEAD
+            git push -q origin HEAD:be3600
+          fi
+          { echo "version=$version"; echo "sha=$(git rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
+          echo "release be3600-$version at $(git rev-parse --short HEAD)"
+
+  release:
+    needs: stamp
+    if: ${{ !github.event.repository.private }}
     # everything the called workflow's jobs ask for: a called workflow cannot
     # get more than this, and asking for more fails the whole run at startup
     permissions:
@@ -145,5 +180,6 @@ jobs:
       actions: write # build job: delete the previous cache entries
     uses: ./.github/workflows/gl-be3600-release.yml
     with:
-      version: ${{ needs.check.outputs.release }}
+      version: ${{ needs.stamp.outputs.version }}
+      ref: ${{ needs.stamp.outputs.sha }}
       prerelease: false

@@ -12,7 +12,8 @@
 #                                        PROFILE[-SITE]-VERSION for one profile.
 #                                        A second run on the same day without
 #                                        a version gets VERSION.2, .3, ...
-#   - called by gl-be3600-release-pr.yml when a release PR is merged
+#   - called by gl-be3600-release-pr.yml when a release PR is merged, with
+#     the version (the merge date) and the commit to build
 #
 # The release notes are the version's entry in CHANGELOG.md when there is
 # one, else GitHub's generated notes.
@@ -66,6 +67,10 @@ on:
       prerelease:
         default: false
         type: boolean
+      ref:
+        description: "Commit to build and tag (default: the triggering commit)"
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -139,6 +144,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref || github.sha }}
           # scripts/getver.sh counts commits for the image revision
           fetch-depth: 0
 
@@ -242,6 +248,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref || github.sha }}
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
 
@@ -277,7 +284,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.setup.outputs.tag }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ inputs.ref || github.sha }}
           name: GL-BE3600 ${{ needs.setup.outputs.version }}${{ inputs.site && format(' ({0})', inputs.site) || '' }}
           prerelease: ${{ github.event_name != 'push' && inputs.prerelease }}
           body_path: ${{ steps.notes.outputs.path }}

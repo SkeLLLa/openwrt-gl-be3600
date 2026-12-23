@@ -243,13 +243,15 @@ make -j$(nproc)
 ### On GitHub Actions
 
 Releases go through a release PR, like release-please. Every push to
-`be3600` refreshes one open PR, **release: be3600-YYYYMMDD**, that adds the
+`be3600` refreshes one open PR, **release: be3600-next**, that adds the
 release's entry to [`CHANGELOG.md`](CHANGELOG.md): the port's new commits and
 the upstream commits since the last release
 ([`scripts/gl-be3600/release-notes.sh`](scripts/gl-be3600/release-notes.sh)).
-Merging it, with any merge method, builds `be3600` and `be3600-full` with that
-version and publishes the release `be3600-YYYYMMDD`, with the changelog entry
-as its notes. When nothing changed since the last release, the PR is closed.
+Merging it, with any merge method, dates the release by the merge:
+`be3600-YYYYMMDD` (UTC; `.2`, `.3`, … when that day already has a release).
+A bot commit renames the changelog entry to that version, and `be3600` and
+`be3600-full` are built from it and published with the entry as the release
+notes. When nothing changed since the last release, the PR is closed.
 
 The build itself is
 [`.github/workflows/gl-be3600-release.yml`](.github/workflows/gl-be3600-release.yml):
