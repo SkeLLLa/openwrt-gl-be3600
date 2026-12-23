@@ -12,6 +12,10 @@
 #                                        PROFILE[-SITE]-VERSION for one profile.
 #                                        A second run on the same day without
 #                                        a version gets VERSION.2, .3, ...
+#   - called by gl-be3600-release-pr.yml when a release PR is merged
+#
+# The release notes are the version's entry in CHANGELOG.md when there is
+# one, else GitHub's generated notes.
 #
 # Cost: only standard GitHub-hosted runners (ubuntu-24.04), which are free with
 # no minute limit for public repositories. Every job is skipped when the
@@ -41,6 +45,20 @@ on:
       prerelease:
         description: "Mark the release as a pre-release"
         default: true
+        type: boolean
+  workflow_call:
+    inputs:
+      profiles:
+        default: ""
+        type: string
+      site:
+        default: ""
+        type: string
+      version:
+        default: ""
+        type: string
+      prerelease:
+        default: false
         type: boolean
 
 permissions:
@@ -161,6 +179,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - name: Notes from CHANGELOG.md
+        id: notes
+        env:
+          VERSION: ${{ needs.setup.outputs.version }}
+        run: |
+          [ -f CHANGELOG.md ] || exit 0
+          awk -v h="## be3600-$VERSION" '$0 == h { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] && echo "path=$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT" || true
+
       - uses: actions/download-artifact@v4
         with:
           pattern: images-*
@@ -186,6 +218,7 @@ jobs:
           tag_name: ${{ needs.setup.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: GL-BE3600 ${{ needs.setup.outputs.version }}${{ inputs.site && format(' ({0})', inputs.site) || '' }}
-          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
-          generate_release_notes: true
+          prerelease: ${{ github.event_name != 'push' && inputs.prerelease }}
+          body_path: ${{ steps.notes.outputs.path }}
+          generate_release_notes: ${{ steps.notes.outputs.path == '' }}
           files: release/*

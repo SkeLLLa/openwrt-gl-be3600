@@ -227,14 +227,24 @@ make -j$(nproc)
 
 ### On GitHub Actions
 
-[`.github/workflows/gl-be3600-release.yml`](.github/workflows/gl-be3600-release.yml)
-builds with `build.sh -n` on a standard GitHub-hosted runner and publishes the
-images as a release. Pushing a `be3600-YYYYMMDD` tag builds `be3600` and
-`be3600-full` with that version; **Actions → GL-BE3600 release → Run
-workflow** takes any profiles, an optional site from `sites/` and a version
-(default: today; a second run the same day gets `YYYYMMDD.2`). Standard runners are free for
-public repositories, and the jobs skip themselves if the repository is
-private, so a fork can run it at no cost. A build takes a few hours.
+Releases go through a release PR, like release-please. Every push to
+`be3600` refreshes one open PR, **release: be3600-YYYYMMDD**, that adds the
+release's entry to [`CHANGELOG.md`](CHANGELOG.md): the port's new commits and
+the upstream commits since the last release
+([`scripts/gl-be3600/release-notes.sh`](scripts/gl-be3600/release-notes.sh)).
+Merging it, with any merge method, builds `be3600` and `be3600-full` with that
+version and publishes the release `be3600-YYYYMMDD`, with the changelog entry
+as its notes. When nothing changed since the last release, the PR is closed.
+
+The build itself is
+[`.github/workflows/gl-be3600-release.yml`](.github/workflows/gl-be3600-release.yml):
+`build.sh -n` on a standard GitHub-hosted runner. It also runs on a pushed
+`be3600-YYYYMMDD` tag, and from **Actions → GL-BE3600 release → Run
+workflow** with any profiles, an optional site from `sites/` and a version
+(default: today; a second run the same day gets `YYYYMMDD.2`). Standard
+runners are free for public repositories, and the jobs skip themselves if the
+repository is private, so a fork can run it at no cost. A build takes a few
+hours.
 
 ### Updating
 

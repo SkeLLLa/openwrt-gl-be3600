@@ -1,0 +1,146 @@
+# Release PR for the GL-BE3600 port, in the style of release-please:
+#
+#   - every push to be3600 refreshes one open PR, "release: be3600-YYYYMMDD",
+#     from the branch release/be3600: be3600 plus a commit that adds the
+#     release's entry to CHANGELOG.md (scripts/gl-be3600/release-notes.sh).
+#     With nothing new since the last release the PR is closed.
+#   - merging it (any merge method) builds the images with that version and
+#     publishes the release be3600-YYYYMMDD, notes taken from CHANGELOG.md
+#     (gl-be3600-release.yml).
+#
+# Needs "Allow GitHub Actions to create and approve pull requests" in the
+# repository's Actions settings. Same cost rules as gl-be3600-release.yml:
+# standard runners only, skipped on a private repository.
+name: GL-BE3600 release PR
+
+on:
+  push:
+    branches:
+      - be3600
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_BRANCH: release/be3600
+  UPSTREAM_URL: https://github.com/perceival/openwrt-flint3.git
+  UPSTREAM_BRANCH: flint3-be9300
+
+jobs:
+  check:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.c.outputs.release }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - id: c
+        name: Is this the merge of a release PR?
+        run: |
+          # squash/rebase merge: HEAD is the release commit; merge commit: HEAD^2
+          release=""
+          for rev in HEAD HEAD^2; do
+            s=$(git log -1 --format=%s "$rev" 2>/dev/null) || continue
+            if [[ "$s" =~ ^release:\ be3600-([0-9][0-9A-Za-z.+~]*) ]]; then
+              release=${BASH_REMATCH[1]}; break
+            fi
+          done
+          # an old release commit carried along by a rebase is not a new release
+          if [ -n "$release" ] && git ls-remote --exit-code --tags origin "refs/tags/be3600-$release" >/dev/null; then
+            echo "be3600-$release is already released"; release=""
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "release: ${release:-none}"
+
+  release-pr:
+    needs: check
+    if: ${{ !github.event.repository.private && needs.check.outputs.release == '' }}
+    runs-on: ubuntu-24.04
+    # only the PR refresh is superseded by a newer push, never a release build
+    concurrency:
+      group: gl-be3600-release-pr
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: be3600
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Release notes
+        id: notes
+        run: |
+          git fetch -q "$UPSTREAM_URL" "$UPSTREAM_BRANCH:refs/remotes/upstream/$UPSTREAM_BRANCH"
+          version=$(date -u +%Y%m%d) base=$version n=1
+          # taken: released, or merged and still building (already in CHANGELOG.md)
+          while git rev-parse -q --verify "refs/tags/be3600-$version" >/dev/null ||
+            grep -qxF "## be3600-$version" CHANGELOG.md 2>/dev/null; do
+            n=$((n + 1)) version=$base.$n
+          done
+          rc=0
+          scripts/gl-be3600/release-notes.sh -u "upstream/$UPSTREAM_BRANCH" "$version" > "$RUNNER_TEMP/entry.md" || rc=$?
+          case $rc in
+          0) echo "changes=1" >> "$GITHUB_OUTPUT" ;;
+          3) echo "changes=0" >> "$GITHUB_OUTPUT"; echo "nothing to release"; exit 0 ;;
+          *) exit "$rc" ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/entry.md"
+
+      - name: Update the release branch and PR
+        if: steps.notes.outputs.changes == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.notes.outputs.version }}
+        run: |
+          title="release: be3600-$VERSION"
+          {
+            echo "# GL-BE3600 changelog"
+            echo
+            cat "$RUNNER_TEMP/entry.md"
+            [ -f CHANGELOG.md ] && sed '1{/^# /d}' CHANGELOG.md | sed '1{/^$/d}'
+          } > "$RUNNER_TEMP/CHANGELOG.md"
+          mv "$RUNNER_TEMP/CHANGELOG.md" CHANGELOG.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$RELEASE_BRANCH"
+          git add CHANGELOG.md
+          git commit -q -m "$title"
+          git push -q -f origin "$RELEASE_BRANCH"
+          {
+            echo "Merging this PR builds the images as version **$VERSION** and"
+            echo "publishes the release \`be3600-$VERSION\`. It is refreshed on every push"
+            echo "to \`be3600\`; any merge method works."
+            echo
+            sed '1,2d' "$RUNNER_TEMP/entry.md"
+          } > "$RUNNER_TEMP/body.md"
+          pr=$(gh pr list --head "$RELEASE_BRANCH" --base be3600 --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head "$RELEASE_BRANCH" --base be3600 --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi
+
+      - name: Close the release PR
+        if: steps.notes.outputs.changes == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh pr list --head "$RELEASE_BRANCH" --base be3600 --state open --json number --jq '.[0].number // empty')
+          [ -z "$pr" ] || gh pr close "$pr" --delete-branch --comment "Nothing new since the last release."
+
+  release:
+    needs: check
+    if: ${{ !github.event.repository.private && needs.check.outputs.release != '' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/gl-be3600-release.yml
+    with:
+      version: ${{ needs.check.outputs.release }}
+      prerelease: false
