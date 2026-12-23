@@ -26,6 +26,21 @@ yet, and the 5 GHz radio depends on an out-of-tree ath12k patch.
 > the `0:ART` partition holds the unit's radio calibration and MAC addresses
 > and exists nowhere else.
 
+> [!CAUTION]
+> **Take a full NAND backup before you flash anything, and keep it off the
+> router.** `flash.sh` takes one automatically when it finds none of this
+> router under `backup/` ([Back up the NAND](#1-back-up-the-nand-before-the-first-install)).
+> A bricked router can only be restored with a NAND programmer and the boot
+> partitions *and* `0:ART` of that unit; without a backup there is nothing to
+> write back.
+>
+> **Never run commands written for other GL.iNet models.** Their partition
+> layouts differ: the GL-MT3000 region change
+> (`echo US | dd of=/dev/mtdblock3 bs=1 seek=136`) overwrites `0:QSEE`, the
+> TrustZone firmware, on the GL-BE3600 and bricks it
+> ([#1](https://github.com/SkeLLLa/openwrt-gl-be3600/issues/1)). This port
+> sets the Wi-Fi country from `0:ART` by itself; nothing needs writing.
+
 ## Branches
 
 | Branch | Content |
@@ -259,18 +274,27 @@ Maintainers bring the base up to date with
 
 ## Installing
 
-### 1. Back up the NAND (once, before the first install)
+### 1. Back up the NAND (before the first install)
 
-The `0:ART` partition holds this unit's radio calibration and MAC addresses
-and exists nowhere else. With the router on stock firmware (192.168.8.1, the
+**Do this before flashing anything.** The `0:ART` partition holds this unit's
+radio calibration, MAC addresses and region and exists nowhere else; the boot
+partitions (`0:SBL1`, `0:QSEE`, …) are what a NAND programmer needs to bring
+a bricked router back. With the router on stock firmware (192.168.8.1, the
 stock admin password) or on OpenWrt:
 
 ```sh
-scripts/gl-be3600/backup-mtd.sh root@192.168.8.1
+scripts/gl-be3600/backup-mtd.sh 192.168.8.1
 ```
 
-It writes `./backup/mtd<N>_<name>.bin` and `SHA256SUMS` (about 510 MB; three
-password prompts). Keep it somewhere safe.
+It reads every partition in `/proc/mtd` (about 510 MB, a few minutes, one
+password prompt), checks each copy against a sha256 taken on the router, and
+writes `backup/gl-be3600-<ART hash>-<date>/` with `mtd<N>_<name>.bin`,
+`SHA256SUMS` and `proc-mtd.txt`. It never overwrites an earlier backup, and
+`backup/` is ignored by git. Copy it off the PC too.
+
+`flash.sh` checks for a backup of the router it is about to flash (matched by
+its `0:ART`) and runs `backup-mtd.sh` first when there is none; `-B` skips
+that, for a backup kept elsewhere.
 
 ### 2. From the stock GL.iNet firmware
 
@@ -289,7 +313,8 @@ scripts/gl-be3600/flash.sh 192.168.1.1                    # newest build under .
 scripts/gl-be3600/flash.sh -n 192.168.1.1 out/<build>/    # a given build, wipes settings
 ```
 
-`flash.sh` checks the image against `sha256sums`, the router's board name,
+`flash.sh` makes sure `backup/` has a NAND backup of this router (taking one
+if not), checks the image against `sha256sums`, the router's board name,
 the copy on the router and `sysupgrade --test`, asks for confirmation and
 then runs `sysupgrade`. Settings are kept unless `-n` is given; use `-n` to
 apply a changed site's first-boot settings. By hand:

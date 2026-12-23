@@ -39,6 +39,8 @@ git-src
 /site/
 /sites/*/authorized_keys
 /out/
+# NAND backups (backup-mtd.sh): this unit's MACs and calibration
+/backup/
 /feeds.log
 /prep-*.log
 /build*.log

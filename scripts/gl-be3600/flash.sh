@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install a build on a GL-BE3600 that already runs OpenWrt, over SSH.
 #
-#   scripts/gl-be3600/flash.sh [-n] [-y] [root@]ROUTER [IMAGE | BUILD_DIR]
+#   scripts/gl-be3600/flash.sh [-n] [-y] [-B] [root@]ROUTER [IMAGE | BUILD_DIR]
 #
 #   ROUTER      address of the router, e.g. 192.168.1.1
 #   IMAGE       a ...-squashfs-sysupgrade.bin, or a factory.bin to go back
@@ -9,6 +9,12 @@
 #   BUILD_DIR   a build.sh output directory (default: the newest under ./out)
 #   -n          do not keep settings (sysupgrade -n); always used for stock
 #   -y          do not ask for confirmation
+#   -B          skip the NAND backup check (only with a backup kept elsewhere)
+#
+# First makes sure there is a full NAND backup of this router under backup/
+# (matched by the sha256 of its 0:ART partition) and takes one with
+# backup-mtd.sh when there is none: 0:ART exists nowhere else, and the boot
+# partitions are what a NAND programmer needs to unbrick the router.
 #
 # Checks before writing anything: the image's sha256 against the build's
 # sha256sums, the router's board name, the copy on the router, and
@@ -17,14 +23,16 @@
 # factory.bin instead; see README.md.
 set -euo pipefail
 
-KEEP=1 YES=0
-while getopts "nyh" o; do
+TOP=$(cd "$(dirname "$0")/../.." && pwd)
+KEEP=1 YES=0 BACKUP=1
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "nyBh" o; do
 	case $o in
-	n) KEEP=0 ;; y) YES=1 ;; h) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; *) exit 1 ;;
+	n) KEEP=0 ;; y) YES=1 ;; B) BACKUP=0 ;; h) usage ;; *) usage 1 ;;
 	esac
 done
 shift $((OPTIND - 1))
-[ $# -ge 1 ] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[ $# -ge 1 ] || usage 1
 
 die() { echo "flash.sh: $*" >&2; exit 1; }
 R=$1; case "$R" in *@*) ;; *) R="root@$R" ;; esac
@@ -49,16 +57,35 @@ else
 fi
 case "$(basename "$IMG")" in *factory*|be3600-*) KEEP=0 ;; esac
 
-SSH=(ssh -o ConnectTimeout=10 "$R")
+# one SSH connection for everything here and in backup-mtd.sh: one password prompt
+ctl="${TMPDIR:-/tmp}/gl-be3600-ssh-%C"
+SSHO=(-o ConnectTimeout=10 -o ControlMaster=auto -o "ControlPath=$ctl" -o ControlPersist=300)
+SSH=(ssh "${SSHO[@]}" "$R")
 board=$("${SSH[@]}" 'cat /tmp/sysinfo/board_name 2>/dev/null') || die "cannot reach $R over SSH"
 [ "$board" = "gl.inet,gl-be3600" ] || die "$R reports board '$board', not gl.inet,gl-be3600"
+
+# ---------------------------------------------------------------- NAND backup
+if [ "$BACKUP" = 1 ]; then
+	art=$("${SSH[@]}" 'n=$(grep -i "\"0:art\"" /proc/mtd | cut -d: -f1); [ -n "$n" ] && sha256sum /dev/$n | cut -d" " -f1') ||
+		die "cannot read the 0:ART partition on $R"
+	[ ${#art} = 64 ] || die "cannot read the 0:ART partition on $R"
+	found=$(grep -rlisE --include=SHA256SUMS "^$art  mtd[0-9]+_0_art\.bin$" "$TOP/backup" 2>/dev/null | head -n1 || true)
+	if [ -n "$found" ]; then
+		echo "backup:   $(dirname "${found#"$TOP"/}") (0:ART matches this router)"
+	else
+		echo "backup:   none of this router under backup/: taking one now (~510 MB, a few minutes)"
+		"$TOP/scripts/gl-be3600/backup-mtd.sh" "$R" || die "the NAND backup failed; not flashing (-B skips it)"
+	fi
+else
+	echo "backup:   check skipped (-B): make sure a NAND backup of this router exists"
+fi
 "${SSH[@]}" '[ ! -e /etc/glversion ]' ||
 	die "$R runs the stock GL.iNet firmware: install the factory.bin from its web interface"
 echo "router:   $R ($("${SSH[@]}" '. /etc/openwrt_release; echo "$DISTRIB_DESCRIPTION"'))"
 echo "settings: $([ "$KEEP" = 1 ] && echo kept || echo "WIPED (sysupgrade -n)")"
 
 echo "== copying"
-scp -O -q "$IMG" "$R:/tmp/fw.bin"
+scp -O -q "${SSHO[@]}" "$IMG" "$R:/tmp/fw.bin"
 [ "$("${SSH[@]}" 'sha256sum /tmp/fw.bin' | cut -d' ' -f1)" = "$SUM" ] ||
 	die "the copy on the router differs; not flashing"
 
