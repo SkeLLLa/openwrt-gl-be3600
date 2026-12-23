@@ -20,8 +20,14 @@
 # Cost: only standard GitHub-hosted runners (ubuntu-24.04), which are free with
 # no minute limit for public repositories. Every job is skipped when the
 # repository is private, so it can never consume paid minutes. Artifacts are
-# kept 3 days, the dl/ cache stays within the free 10 GB per-repo cache, and
-# release assets are free.
+# kept 3 days, the dl/ and ccache caches stay within the free 10 GB per-repo
+# cache (only the latest dl/ and ccache entries are kept), and release assets are free.
+#
+# Speed: all profiles build in one job, in one tree, in the order given
+# (smallest first): the toolchain, kernel and shared packages are built once
+# and each further profile only adds its own packages and images. Compiles go
+# through ccache (build.sh -C), restored from the previous run, so a release
+# mostly re-links what did not change.
 name: GL-BE3600 release
 
 on:
@@ -76,7 +82,7 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     outputs:
-      matrix: ${{ steps.m.outputs.matrix }}
+      profiles: ${{ steps.m.outputs.profiles }}
       tag: ${{ steps.m.outputs.tag }}
       version: ${{ steps.m.outputs.version }}
     steps:
@@ -86,10 +92,13 @@ jobs:
           SITE: ${{ inputs.site }}
           VERSION: ${{ inputs.version }}
         run: |
-          profiles=${PROFILES:-$DEFAULT_PROFILES}
-          matrix=$(printf '%s\n' $profiles | jq -R . | jq -sc .)
-          [ "$matrix" != "[]" ] || { echo "no profiles given" >&2; exit 1; }
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          read -ra list <<<"${PROFILES:-$DEFAULT_PROFILES}"
+          profiles="${list[*]}"
+          [ -n "$profiles" ] || { echo "no profiles given" >&2; exit 1; }
+          for p in $profiles; do
+            [[ "$p" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad profile '$p'" >&2; exit 1; }
+          done
+          echo "profiles=$profiles" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             tag=$GITHUB_REF_NAME version=${GITHUB_REF_NAME#be3600-}
           else
@@ -106,17 +115,18 @@ jobs:
           fi
           [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z.+~]*$ ]] || { echo "bad version '$version'" >&2; exit 1; }
           { echo "tag=$tag"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
-          echo "profiles: $matrix, version: $version, tag: $tag"
+          echo "profiles: $profiles, version: $version, tag: $tag"
 
   build:
     needs: setup
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    permissions:
+      contents: read
+      actions: write # delete the previous cache entries
+    env:
+      CCACHE_MAXSIZE: 4G
     steps:
       - name: Free disk space
         run: |
@@ -145,17 +155,65 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dl
-          key: dl-${{ matrix.profile }}-${{ github.sha }}
+          key: dl-${{ github.run_id }}
           restore-keys: |
-            dl-${{ matrix.profile }}-
             dl-
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-${{ github.run_id }}
+          restore-keys: |
+            ccache-
 
       - name: Build
         env:
-          PROFILE: ${{ matrix.profile }}
+          PROFILES: ${{ needs.setup.outputs.profiles }}
           SITE: ${{ inputs.site }}
           VERSION: ${{ needs.setup.outputs.version }}
-        run: scripts/gl-be3600/build.sh -n -p "$PROFILE" ${SITE:+-s "$SITE"} -V "$VERSION" -o out
+        run: |
+          # statistics for this run only
+          find .ccache -name stats -delete 2>/dev/null || true
+          for p in $PROFILES; do
+            echo "::group::$p"
+            start=$SECONDS
+            scripts/gl-be3600/build.sh -n -C -p "$p" ${SITE:+-s "$SITE"} -V "$VERSION" -o out
+            echo "$p: $(( (SECONDS - start) / 60 )) min" | tee -a "$RUNNER_TEMP/times"
+            echo "::endgroup::"
+          done
+          cat "$RUNNER_TEMP/times"
+
+      - name: ccache statistics
+        if: always()
+        run: |
+          cc=$(ls staging_dir/host/bin/ccache 2>/dev/null) && "$cc" -s || echo "no ccache built"
+          du -sh .ccache 2>/dev/null || true
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-${{ github.run_id }}
+
+      - name: Keep only this run's caches
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          keys=$(gh cache list -R "$GITHUB_REPOSITORY" --limit 100 --json key --jq '.[].key')
+          prune() { # drop the other $1* entries
+            grep "^$1" <<<"$keys" | grep -vxF "$1$GITHUB_RUN_ID" | while read -r k; do
+              gh cache delete -R "$GITHUB_REPOSITORY" "$k" || true
+            done
+          }
+          # ccache: only once this run's entry exists
+          grep -qxF "ccache-$GITHUB_RUN_ID" <<<"$keys" && prune ccache-
+          # dl/: saved after this step, and only by a successful job
+          [ "$JOB_STATUS" = success ] && prune dl-
+          true
 
       - name: Build log on failure
         if: failure()
@@ -166,7 +224,7 @@ jobs:
       - name: Upload images
         uses: actions/upload-artifact@v4
         with:
-          name: images-${{ matrix.profile }}
+          name: images
           path: out/
           retention-days: 3
           if-no-files-found: error
@@ -195,8 +253,8 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: images-*
-          path: artifacts
+          name: images
+          path: artifacts/images
 
       - name: Collect assets
         run: |

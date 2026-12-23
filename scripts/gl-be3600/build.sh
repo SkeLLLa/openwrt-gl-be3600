@@ -13,6 +13,8 @@
 #                /etc/openwrt_release, the banner and LuCI, and in the image
 #                file names
 #   -n           native build: no container (host needs the build deps)
+#   -C           compile through ccache (cache in .ccache/), so rebuilds after
+#                a clean tree or a profile switch are mostly cache hits
 #   -c           only resolve the configuration (feeds + .config), no build
 #   -m           open make menuconfig on the resolved configuration and save
 #                the package changes to SITE/packages.config (needs -s)
@@ -24,13 +26,13 @@
 set -euo pipefail
 
 TOP=$(cd "$(dirname "$0")/../.." && pwd)
-PROFILE=be3600 SITE="" OUT="$TOP/out" JOBS=$(nproc) NATIVE=0 CONFIG_ONLY=0 MENU=0 VERSION=$(date +%Y%m%d)
+PROFILE=be3600 SITE="" OUT="$TOP/out" JOBS=$(nproc) NATIVE=0 CONFIG_ONLY=0 MENU=0 CCACHE=0 VERSION=$(date +%Y%m%d)
 
-usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-while getopts "p:s:o:j:V:ncmh" o; do
+usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "p:s:o:j:V:nCcmh" o; do
 	case $o in
 	p) PROFILE=$OPTARG ;; s) SITE=$OPTARG ;; o) OUT=$OPTARG ;; j) JOBS=$OPTARG ;; V) VERSION=$OPTARG ;;
-	n) NATIVE=1 ;; c) CONFIG_ONLY=1 ;; m) MENU=1 CONFIG_ONLY=1 ;; h) usage ;; *) usage 1 ;;
+	n) NATIVE=1 ;; C) CCACHE=1 ;; c) CONFIG_ONLY=1 ;; m) MENU=1 CONFIG_ONLY=1 ;; h) usage ;; *) usage 1 ;;
 	esac
 done
 
@@ -65,6 +67,7 @@ if [ "$NATIVE" = 0 ]; then
 	*) mounts+=(-v "$gitdir:$gitdir:ro" --security-opt label=disable) ;;
 	esac
 	args=(-p "$PROFILE" -o /out -j "$JOBS" -V "$VERSION" -n)
+	[ "$CCACHE" = 1 ] && args+=(-C)
 	site_mode=ro; tty=()
 	[ "$MENU" = 1 ] && { site_mode=rw; tty=(-it); args+=(-m); }
 	[ -n "$SITE" ] && { mounts+=(-v "$SITE:/site:$site_mode,Z"); args+=(-s /site); }
@@ -101,6 +104,7 @@ CONFIG_VERSION_NUMBER="$VERSION"
 CONFIG_VERSION_FILENAMES=y
 # CONFIG_VERSION_CODE_FILENAMES is not set
 EOF
+[ "$CCACHE" = 1 ] && printf 'CONFIG_DEVEL=y\nCONFIG_CCACHE=y\n' >> .config
 make defconfig >/dev/null
 # make defconfig silently drops what it cannot satisfy: fail loudly instead.
 # Packages the site switches off ("# CONFIG_PACKAGE_x is not set") are meant
