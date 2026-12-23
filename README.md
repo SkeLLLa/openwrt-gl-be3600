@@ -223,6 +223,16 @@ make -j$(nproc)
 `EXTRA_IMAGE_NAME=<name>` prefixes the image file names. Images land in
 `bin/targets/qualcommbe/ipq53xx/`.
 
+### On GitHub Actions
+
+[`.github/workflows/gl-be3600-release.yml`](.github/workflows/gl-be3600-release.yml)
+builds with `build.sh -n` on a standard GitHub-hosted runner and publishes the
+images as a release. Pushing a `be3600-v*` tag builds `be3600` and
+`be3600-full`; **Actions → GL-BE3600 release → Run workflow** takes any
+profiles and an optional site from `sites/`. Standard runners are free for
+public repositories, and the jobs skip themselves if the repository is
+private, so a fork can run it at no cost. A build takes a few hours.
+
 ### Updating
 
 ```sh
