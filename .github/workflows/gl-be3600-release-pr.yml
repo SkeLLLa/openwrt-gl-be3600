@@ -34,7 +34,7 @@ jobs:
     outputs:
       release: ${{ steps.c.outputs.release }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - id: c
@@ -67,7 +67,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: be3600
           fetch-depth: 0

@@ -137,7 +137,7 @@ jobs:
           df -h /
 
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # scripts/getver.sh counts commits for the image revision
           fetch-depth: 0
@@ -152,7 +152,7 @@ jobs:
             zlib1g-dev file wget curl ca-certificates xz-utils bzip2 zstd
 
       - name: Cache downloads
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: dl
           key: dl-${{ github.run_id }}
@@ -160,7 +160,7 @@ jobs:
             dl-
 
       - name: Restore ccache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .ccache
           key: ccache-${{ github.run_id }}
@@ -175,10 +175,13 @@ jobs:
         run: |
           # statistics for this run only
           find .ccache -name stats -delete 2>/dev/null || true
+          # every core, plus one job to cover I/O waits
+          jobs=$(( $(nproc) + 1 ))
+          echo "$(nproc) CPUs, $(free -g | awk '/^Mem:/ { print $2 }') GB RAM: make -j$jobs"
           for p in $PROFILES; do
             echo "::group::$p"
             start=$SECONDS
-            scripts/gl-be3600/build.sh -n -C -p "$p" ${SITE:+-s "$SITE"} -V "$VERSION" -o out
+            scripts/gl-be3600/build.sh -n -C -j "$jobs" -p "$p" ${SITE:+-s "$SITE"} -V "$VERSION" -o out
             echo "$p: $(( (SECONDS - start) / 60 )) min" | tee -a "$RUNNER_TEMP/times"
             echo "::endgroup::"
           done
@@ -192,7 +195,7 @@ jobs:
 
       - name: Save ccache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .ccache
           key: ccache-${{ github.run_id }}
@@ -222,7 +225,7 @@ jobs:
           [ -f build.log ] && tail -200 build.log || true
 
       - name: Upload images
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: images
           path: out/
@@ -237,7 +240,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
@@ -251,7 +254,7 @@ jobs:
           awk -v h="## be3600-$VERSION" '$0 == h { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           [ -s "$RUNNER_TEMP/notes.md" ] && echo "path=$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT" || true
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: images
           path: artifacts/images
