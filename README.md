@@ -258,8 +258,10 @@ The build itself is
 workflow** with any profiles, an optional site from `sites/` and a version
 (default: today; a second run the same day gets `YYYYMMDD.2`). Standard
 runners are free for public repositories, and the jobs skip themselves if the
-repository is private, so a fork can run it at no cost. A build takes a few
-hours.
+repository is private, so a fork can run it at no cost. All profiles build in
+one job and one tree, smallest first, so the toolchain, kernel and shared
+packages are built once; compiles go through ccache (`build.sh -C`), kept
+between runs. The first build takes a few hours, later ones much less.
 
 ### Updating
 
