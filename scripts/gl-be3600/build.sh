@@ -160,7 +160,7 @@ dest="$OUT/$NAME-$VERSION"
 mkdir -p "$dest"
 bin=bin/targets/qualcommbe/ipq53xx
 img="$bin/openwrt-$(echo "$VERSION-$NAME" | tr 'A-Z_' 'a-z-')-qualcommbe-ipq53xx"
-cp "$img"-*-squashfs-factory.bin "$img"-*-squashfs-sysupgrade.bin "$img".manifest "$dest/"
+cp "$img"-*-squashfs-factory.bin "$img"-*-squashfs-sysupgrade.bin "$img"-*.manifest "$dest/"
 ./scripts/diffconfig.sh > "$dest/$NAME.diffconfig"
 (cd "$dest" && sha256sum ./*.bin ./*.manifest | sed 's| \./| |' > sha256sums)
 echo "== done: $dest"
