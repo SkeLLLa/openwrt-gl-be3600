@@ -1,5 +1,14 @@
 # GL-BE3600 changelog
 
+## be3600-next
+
+Upstream: [perceival/openwrt-flint3@39aac304af](https://github.com/perceival/openwrt-flint3/commit/39aac304af38865f987b2a0aea1805c75ebcd03a).
+Previous release: [be3600-20261223.2](https://github.com/SkeLLLa/openwrt-gl-be3600/releases/tag/be3600-20261223.2).
+
+### GL-BE3600
+
+- gl-be3600: build.sh -C: identify compilers by version, not mtime (99.97% ccache hits on a fresh tree) (07ea85a4d1)
+
 ## be3600-20261223.2
 
 Upstream: [perceival/openwrt-flint3@39aac304af](https://github.com/perceival/openwrt-flint3/commit/39aac304af38865f987b2a0aea1805c75ebcd03a).
