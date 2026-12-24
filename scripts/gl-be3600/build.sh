@@ -104,7 +104,13 @@ CONFIG_VERSION_NUMBER="$VERSION"
 CONFIG_VERSION_FILENAMES=y
 # CONFIG_VERSION_CODE_FILENAMES is not set
 EOF
-[ "$CCACHE" = 1 ] && printf 'CONFIG_DEVEL=y\nCONFIG_CCACHE=y\n' >> .config
+if [ "$CCACHE" = 1 ]; then
+	printf 'CONFIG_DEVEL=y\nCONFIG_CCACHE=y\n' >> .config
+	# Identify a compiler by its version and configuration, not its mtime
+	# (ccache's default): a fresh tree rebuilds the same cross compiler with a
+	# new mtime, which would turn every target compile into a miss.
+	export CCACHE_COMPILERCHECK='%compiler% -v'
+fi
 make defconfig >/dev/null
 # make defconfig silently drops what it cannot satisfy: fail loudly instead.
 # Packages the site switches off ("# CONFIG_PACKAGE_x is not set") are meant
